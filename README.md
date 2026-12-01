@@ -246,8 +246,8 @@ Exactly one source mode is required (see [Source modes](#source-modes)); every o
 
 ### Runtime setup
 
-By default, each invocation sets up Ruby and installs the action bundle from this
-action's directory. When `xcode-project-path` is empty, the bundle skips the
+By default, each invocation sets up Ruby 3.4 and installs the action bundle from
+this action's directory. When `xcode-project-path` is empty, the bundle skips the
 Xcode project parser dependency, so manifest and resolved-only runs avoid
 installing `xcodeproj`.
 
@@ -436,7 +436,7 @@ Apply mode requires `package-manifest-paths`. Xcode project files are not rewrit
 
 ## Danger plugin
 
-The same checker also ships as a [Danger](https://danger.systems/ruby/) plugin, [`danger-spm_version_updates`](https://rubygems.org/gems/danger-spm_version_updates), if you'd rather run dependency checks inside an existing Danger step than as a standalone action. The plugin supports both source modes — Xcode projects and `Package.swift` manifests — and requires Ruby >= 3.2.
+The same checker also ships as a [Danger](https://danger.systems/ruby/) plugin, [`danger-spm_version_updates`](https://rubygems.org/gems/danger-spm_version_updates), if you'd rather run dependency checks inside an existing Danger step than as a standalone action. The plugin supports both source modes — Xcode projects and `Package.swift` manifests — and requires Ruby 3.3 or newer.
 
 Add it to your Gemfile:
 

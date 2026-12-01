@@ -9,6 +9,8 @@ and can be used directly from any Ruby program.
 
 ## Installation
 
+Requires Ruby 3.3 or newer.
+
 ```sh
 gem install spm_version_updates
 ```

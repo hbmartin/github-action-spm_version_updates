@@ -145,11 +145,11 @@ runs:
   steps:
     - name: Set up action runtime
       if: ${{ inputs.setup-ruby == 'true' }}
-      uses: ruby/setup-ruby@89f90524b88a01fe6e0b732220432cc6142926af # v1.313.0
+      uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
       env:
         BUNDLE_WITHOUT: development:test${{ inputs.xcode-project-path == '' && ':xcode' || '' }}
       with:
-        ruby-version: '3.3'
+        ruby-version: '3.4'
         bundler-cache: true
         working-directory: ${{ github.action_path }}/action
 
@@ -177,7 +177,7 @@ runs:
 
     - name: Restore git tag cache
       if: ${{ inputs.cache-version-tags == 'true' && inputs.version-tags-cache-ttl != '0' }}
-      uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.version-tags-cache.outputs.path }}
         key: ${{ steps.version-tags-cache.outputs.key }}
@@ -222,7 +222,7 @@ runs:
 
     - name: Save git tag cache
       if: ${{ always() && inputs.cache-version-tags == 'true' && inputs.version-tags-cache-ttl != '0' }}
-      uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.version-tags-cache.outputs.path }}
         key: ${{ steps.version-tags-cache.outputs.key }}

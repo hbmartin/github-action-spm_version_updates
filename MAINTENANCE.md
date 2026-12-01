@@ -6,7 +6,8 @@ This document provides instructions for maintaining, developing, and releasing t
 
 ### Prerequisites
 
-- Ruby 3.3+ (for local development)
+- Ruby 3.3 or newer
+- Bundler 4.1.1
 - Git
 - GitHub CLI (`gh`) for release management
 
@@ -116,20 +117,20 @@ it directly. Both gems are released from this repository in lockstep.
 
 ### Known Latest-Version Blockers
 
-As of 2026-06-16, `bundle outdated` reports these latest releases, but both the
-root bundle and `action/` bundle are current under the released parent gems and
-the public Ruby `>= 3.2` support floor. Use `bundle outdated --strict` at the
-root and in `action/` as the pass/fail check for compatible dependency drift.
+Both bundles use the newest releases allowed by the parent gems and the
+Ruby 3.3 minimum. Use `bundle outdated --strict` at the root and in `action/`
+to check for compatible dependency updates.
 Do not add explicit pins for these transitive gems unless a security advisory
 requires it; let Bundler pick up future compatible parent releases naturally.
 
 | Gems | Current blocker | Recheck criteria |
 | --- | --- | --- |
-| `CFPropertyList`, `atomos`, `colored2` | `xcodeproj 1.27.0` requires `CFPropertyList < 4.0`, `atomos ~> 0.1.3`, and `colored2 ~> 3.1`; root development tooling also pulls `colored2 ~> 3.1` through `cork`. | Recheck after an `xcodeproj` release relaxes those constraints, and run the Xcode parser specs before accepting the lockfile update. |
+| `CFPropertyList`, `atomos`, `colored2` | `xcodeproj 1.28.1` requires `CFPropertyList < 4.0`, `atomos ~> 0.1.3`, and `colored2 ~> 3.1`. The root bundle also pulls `colored2 ~> 3.1` through `cork`. | Recheck when the parent gems relax those constraints and run the Xcode parser specs before accepting the lockfile update. |
 | `diff-lcs` | `rspec-expectations` and `rspec-mocks` require `diff-lcs < 2.0`. | Recheck after RSpec releases support for `diff-lcs 2.x`, and review matcher diff output for behavior changes. |
-| `git`, `process_executer` | `danger 9.5.3` requires `git < 3.0`; `process_executer 4.x` arrives through `git 4.x`. | Recheck after Danger supports `git 4.x`, and rerun Danger plugin lint and plugin specs. |
-| `lumberjack` | `guard 2.20.1` requires `lumberjack < 2.0`. | Recheck after Guard supports `lumberjack 2.x`, or if Guard is removed from the development workflow. |
-| `dry-configurable`, `parallel` | The latest releases require Ruby `>= 3.3`, while the gems still publish Ruby `>= 3.2` support. | Recheck only if the public Ruby floor is raised, then update gemspecs, CI, and docs together. |
+| `lumberjack` | `guard 2.21.0` requires `lumberjack < 2.0`. | Recheck when Guard supports `lumberjack 2.x`. |
+
+The next release of both gems raises the minimum from Ruby 3.2 to 3.3.
+Callers using `setup-ruby: false` also need Ruby 3.3 or newer for the action bundle.
 
 ## Testing
 

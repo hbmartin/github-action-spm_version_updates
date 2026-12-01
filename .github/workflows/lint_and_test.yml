@@ -14,17 +14,16 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      # actions/checkout v4.3.1
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Ruby
-        uses: ruby/setup-ruby@89f90524b88a01fe6e0b732220432cc6142926af # v1.313.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: "3.3"
+          ruby-version: "3.4"
           bundler-cache: true
       - name: Install Semgrep
-        run: python3 -m pip install --user semgrep==1.151.0
+        run: python3 -m pip install --user semgrep==1.187.0
       - name: Run Semgrep
         run: |
           "$HOME/.local/bin/semgrep" --config .semgrep.yml --error
@@ -78,17 +77,16 @@ jobs:
       fail-fast: false
       matrix:
         ruby-version:
-          - "3.2"
           - "3.3"
           - "3.4"
+          - "4.0"
     runs-on: ubuntu-latest
     steps:
-      # actions/checkout v4.3.1
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Ruby ${{ matrix.ruby-version }}
-        uses: ruby/setup-ruby@89f90524b88a01fe6e0b732220432cc6142926af # v1.313.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: ${{ matrix.ruby-version }}
           bundler-cache: true
@@ -114,8 +112,7 @@ jobs:
         run: bundle exec ruby -e 'require "spm_version_updates"'
       - name: Upload coverage report
         if: always()
-        # actions/upload-artifact v4.6.2
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-ruby-${{ matrix.ruby-version }}
           path: coverage/

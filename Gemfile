@@ -31,7 +31,7 @@ group(:development, :test) {
   gem "rubocop-performance"
   gem "rubocop-rake"
   gem "rubocop-rspec"
-  gem "simplecov", "~> 0.22"
-  gem "simplecov-cobertura", "~> 3.1"
+  gem "simplecov", "~> 1.3"
+  gem "simplecov-cobertura", "~> 4.0"
   gem "yard", "~> 0.9.36"
 }

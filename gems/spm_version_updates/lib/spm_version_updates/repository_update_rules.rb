@@ -81,6 +81,25 @@ class RepositoryUpdateRules
     nil
   end
 
+  def self.record_value(record, key)
+    record[key] || record[key.to_sym]
+  end
+
+  def initialize(rules_by_repo)
+    @rules_by_repo = rules_by_repo
+  end
+
+  def empty?
+    @rules_by_repo.empty?
+  end
+
+  def suppressed?(record)
+    return false unless semantic_record?(record)
+
+    rule = @rules_by_repo[normalized_record_url(record)]
+    rule ? rule.suppressed?(record) : false
+  end
+
   def self.parse_repositories(repositories, source)
     repositories.each_with_object({}).with_index(1) { |(entry, rules), index|
       rule = parse_entry(entry, "#{source} repositories[#{index}]")
@@ -170,10 +189,6 @@ class RepositoryUpdateRules
     raise(SpmVersionUpdates::ConfigurationError, "#{source} #{key} must be patch, minor, or major")
   end
 
-  def self.record_value(record, key)
-    record[key] || record[key.to_sym]
-  end
-
   def self.yaml_key(name)
     YAML_KEYS.fetch(name)
   end
@@ -192,21 +207,6 @@ class RepositoryUpdateRules
     :parse_allowed_updates,
     :yaml_key
   )
-
-  def initialize(rules_by_repo)
-    @rules_by_repo = rules_by_repo
-  end
-
-  def empty?
-    @rules_by_repo.empty?
-  end
-
-  def suppressed?(record)
-    return false unless semantic_record?(record)
-
-    rule = @rules_by_repo[normalized_record_url(record)]
-    rule ? rule.suppressed?(record) : false
-  end
 
   private
 
