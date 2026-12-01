@@ -59,7 +59,7 @@ inputs:
     required: false
     default: 'false'
   apply-updates:
-    description: 'Rewrite supported Package.swift version requirements in the workspace. Manifest mode only; pair with a pull-request creation step.'
+    description: 'Rewrite supported Package.swift version requirements in the workspace. Requires package-manifest-paths; other modes fail with a configuration error. Pair with a pull-request creation step.'
     required: false
     default: 'false'
   enrich-release-notes:
