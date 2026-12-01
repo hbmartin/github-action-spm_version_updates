@@ -14,7 +14,7 @@ Gem::Specification.new do |spec|
   spec.summary       = "Core library for checking Swift Package Manager dependency updates."
   spec.homepage      = "https://github.com/hbmartin/github-action-spm_version_updates"
   spec.license       = "MIT"
-  spec.required_ruby_version = ">= 3.2"
+  spec.required_ruby_version = ">= 3.3"
 
   release_paths = [
     "LICENSE.txt",

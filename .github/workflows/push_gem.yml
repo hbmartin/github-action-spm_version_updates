@@ -19,9 +19,9 @@ jobs:
 
     steps:
       # Set up
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Ruby
-        uses: ruby/setup-ruby@89f90524b88a01fe6e0b732220432cc6142926af # v1.313.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: ruby
 
@@ -69,7 +69,7 @@ jobs:
       # gem's runtime dependency on it is resolvable as soon as it publishes.
       - name: Release spm_version_updates
         if: ${{ steps.pending.outputs.core == 'true' }}
-        uses: rubygems/release-gem@052cc82692552de3ef2b81fd670e41d13cba8092 # v1.4.0
+        uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
         with:
           working-directory: gems/spm_version_updates
           await-release: true
@@ -84,7 +84,7 @@ jobs:
 
       - name: Release danger-spm_version_updates
         if: ${{ steps.pending.outputs.plugin == 'true' }}
-        uses: rubygems/release-gem@052cc82692552de3ef2b81fd670e41d13cba8092 # v1.4.0
+        uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
         with:
           working-directory: gems/danger-spm_version_updates
 

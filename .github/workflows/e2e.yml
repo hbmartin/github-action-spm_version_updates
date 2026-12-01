@@ -24,7 +24,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Run action
@@ -65,7 +65,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Run action
@@ -104,7 +104,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Run action
@@ -112,16 +112,29 @@ jobs:
         uses: ./
         with:
           package-resolved-paths: e2e/manifest/Package.resolved
+          enrich-release-notes: 'false'
+          comment: 'false'
+      - name: Run action with the installed Ruby bundle
+        id: spm-reuse
+        uses: ./
+        with:
+          package-resolved-paths: e2e/manifest/Package.resolved
+          setup-ruby: 'false'
           cache-version-tags: 'false'
+          enrich-release-notes: 'false'
           comment: 'false'
       - name: Assert outputs
         env:
           UPDATES_FOUND: ${{ steps.spm.outputs.updates-found }}
           UPDATES_JSON: ${{ steps.spm.outputs.updates-json }}
+          REUSED_UPDATES_FOUND: ${{ steps.spm-reuse.outputs.updates-found }}
+          REUSED_UPDATES_JSON: ${{ steps.spm-reuse.outputs.updates-json }}
         run: |
           set -euo pipefail
           [ "$UPDATES_FOUND" = "1" ]
-          jq -e 'length == 1
+          [ "$REUSED_UPDATES_FOUND" = "1" ]
+          jq -e --argjson reused "$REUSED_UPDATES_JSON" '. == $reused
+            and length == 1
             and .[0].package == "hbmartin/spm-action-e2e-fixture"
             and .[0].available_version == "2.0.0"
             and .[0].severity == "major"
@@ -134,7 +147,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Run action
@@ -163,7 +176,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Run action

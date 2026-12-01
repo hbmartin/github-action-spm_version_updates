@@ -3,7 +3,7 @@
 A [Danger](https://danger.systems/ruby/) plugin to detect if there are any
 updates to your Swift Package Manager dependencies. It supports both source
 modes — Xcode projects and `Package.swift` manifests — and requires
-Ruby >= 3.2.
+Ruby 3.3 or newer.
 
 The version-checking logic lives in the
 [`spm_version_updates`](https://rubygems.org/gems/spm_version_updates) core

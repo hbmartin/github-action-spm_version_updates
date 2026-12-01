@@ -16,7 +16,7 @@ require_relative "version_tags_persistent_cache"
 require_relative "xcode_parser"
 
 # Core SPM version checking logic (migrated from Danger plugin)
-# rubocop:disable Metrics/ClassLength
+# rubocop:disable-next Metrics/ClassLength
 class SpmChecker
   DEFAULT_VERSION_LOOKUP_WORKERS = 4
 
@@ -759,4 +759,3 @@ class SpmChecker
     )
   end
 end
-# rubocop:enable Metrics/ClassLength
