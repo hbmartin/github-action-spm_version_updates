@@ -290,8 +290,8 @@ The core gem keeps the existing checker configuration accessors and adds:
 | `PackageResolved.pins_from(path)` | Read structured pin records from a resolved file. |
 | `ManifestUpdater.rewrite(content, updates)` and `ManifestUpdater.update_file(path, updates)` | Rewrite supported manifest requirements from structured update records. |
 
-The original v2.0.0 release supports Ruby 3.2 and newer. Subsequent releases
-of both gems require Ruby 3.3 or newer.
+The v2.0.0 release supports Ruby 3.2 and newer. See the
+[v3 upgrade notes](upgrading-to-v3.md) for the Ruby changes in the next major release.
 
 ## Full option matrix
 

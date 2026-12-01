@@ -129,7 +129,7 @@ requires it; let Bundler pick up future compatible parent releases naturally.
 | `diff-lcs` | `rspec-expectations` and `rspec-mocks` require `diff-lcs < 2.0`. | Recheck after RSpec releases support for `diff-lcs 2.x`, and review matcher diff output for behavior changes. |
 | `lumberjack` | `guard 2.21.0` requires `lumberjack < 2.0`. | Recheck when Guard supports `lumberjack 2.x`. |
 
-The next release of both gems raises the minimum from Ruby 3.2 to 3.3.
+Version 3 of both gems raises the minimum from Ruby 3.2 to 3.3.
 Callers using `setup-ruby: false` also need Ruby 3.3 or newer for the action bundle.
 
 ## Testing
