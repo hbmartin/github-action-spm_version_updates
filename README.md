@@ -251,6 +251,11 @@ this action's directory. When `xcode-project-path` is empty, the bundle skips th
 Xcode project parser dependency, so manifest and resolved-only runs avoid
 installing `xcodeproj`.
 
+Ruby setup puts Ruby 3.4 first on `PATH` for later steps in the same job.
+If those steps need a different Ruby or gems installed under it, run this
+action in a separate job or rerun your original Ruby setup with the same
+Bundler settings before those steps. See the [v3 upgrade notes](docs/upgrading-to-v3.md).
+
 If a job invokes this action multiple times, leave `setup-ruby` enabled on the
 first invocation and set `setup-ruby: false` on later invocations that use the
 same source mode or a subset of the first invocation's runtime dependencies. The

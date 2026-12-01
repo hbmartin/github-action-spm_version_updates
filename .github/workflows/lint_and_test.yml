@@ -23,7 +23,8 @@ jobs:
           ruby-version: "3.4"
           bundler-cache: true
       - name: Install Semgrep
-        run: python3 -m pip install --user semgrep==1.187.0
+        run: |
+          python3 -m pip install --user --only-binary :all: semgrep==1.187.0
       - name: Run Semgrep
         run: |
           "$HOME/.local/bin/semgrep" --config .semgrep.yml --error
