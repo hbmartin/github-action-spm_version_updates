@@ -204,9 +204,10 @@ Apply mode requires manifest mode. Combining `apply-updates: true` with
 `xcode-project-path` or Package.resolved-only mode fails the run with a
 configuration error, because there is no supported `Package.swift` requirement
 rewrite to make in those modes. Within manifest mode it skips branch, revision,
-above-maximum, and unsupported records. If a rewrite fails after other files
-were changed, the action reports the partial result and exits non-zero so the
-workspace diff is visible.
+above-maximum, and unsupported records. Every eligible manifest is attempted,
+and any failed rewrite fails the run: the action reports the rewrites that
+succeeded, annotates each failed manifest, and exits non-zero so the failure
+and any partial workspace diff are visible.
 
 ### Release-note enrichment
 

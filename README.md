@@ -232,7 +232,7 @@ Exactly one source mode is required (see [Source modes](#source-modes)); every o
 | `allow-hosts` | Comma-separated git remote hostnames allowed for version lookups. Empty allows any host for allowed git protocols. |  |
 | `version-lookup-workers` | Maximum concurrent git tag lookups. Must be a positive integer. | `4` |
 | `allow-missing-resolved` | When true, missing Package.resolved files are reported as warnings instead of failing the run. | `false` |
-| `apply-updates` | Rewrite supported Package.swift version requirements in the workspace. Manifest mode only; pair with a pull-request creation step. | `false` |
+| `apply-updates` | Rewrite supported Package.swift version requirements in the workspace. Requires package-manifest-paths; other modes fail with a configuration error. Pair with a pull-request creation step. | `false` |
 | `enrich-release-notes` | Fetch GitHub release notes for updated packages and include them in PR comments or tracking issues. | `true` |
 | `fail-on` | Fail when updates are found: true/any for any update, major/minor/patch for semantic updates at or above that severity, or empty/false/none to never fail. |  |
 | `comment` | Post or update the pull request comment. Set false to disable all PR commenting; outputs, the step summary, and annotations are still produced, and a comment left by a prior run is kept as-is rather than deleted. Tracking issues (open-tracking-issue) are unaffected. | `true` |
@@ -407,7 +407,7 @@ steps:
       commit-message: Update Swift package requirements
 ```
 
-Apply mode is manifest-only in this version. Xcode project files are not rewritten, and Package.resolved-only mode has no manifest requirement to edit. If a rewrite fails after some files have already changed, the action writes outputs and the step summary for the successful rewrites, emits an error annotation for the failed manifest, and exits non-zero so the partial workspace diff is visible.
+Apply mode requires `package-manifest-paths`. Xcode project files are not rewritten, and Package.resolved-only mode has no manifest requirement to edit, so setting `apply-updates: true` with `xcode-project-path` or in Package.resolved-only mode fails the run with a configuration error before any checks run. In manifest mode, every eligible manifest is attempted, and any failed rewrite fails the run: the action writes outputs and the step summary for the rewrites that succeeded, emits an error annotation for each failed manifest, and exits non-zero so the failure and any partial workspace diff are visible.
 
 ## Advanced configuration
 
@@ -472,7 +472,7 @@ spm_version_updates.check_manifests(["Modules/Package.swift", "BuildTools/Packag
   - For untrusted PRs or locked-down runners, set `allow-hosts`. Matching is exact, case-insensitive, and ignores schemes, credentials, paths, and ports; an off-list dependency fails the action and writes `blocked=true` plus `error-message`.
 - **Updates are detected from semver tags.** A dependency that doesn't publish semver-style version tags won't produce version updates. Successful tag lookups are cached briefly across runs by default; branch- and revision-pinned dependencies are handled separately via `check-branches` / `check-revisions`.
 - **Local packages are skipped.** `.package(path: ...)` dependencies and commented-out declarations are ignored.
-- **Apply mode is manifest-only.** It rewrites supported `Package.swift` requirement literals and deliberately skips Xcode project rewriting to avoid project-file churn or corruption.
+- **Apply mode requires manifest mode.** It rewrites supported `Package.swift` requirement literals only. Xcode project rewriting is deliberately unsupported to avoid project-file churn or corruption, so `apply-updates: true` without `package-manifest-paths` fails with a configuration error.
 - **Release-note enrichment uses the GitHub API.** It is on by default, capped per run, and disabled for the rest of a run after non-404 API errors. Set `enrich-release-notes: false` to skip these calls.
 - **Unparseable declarations are reported, not checked.** A `.package(...)` declaration whose version requirement the parser doesn't recognize (or that has unbalanced parentheses) is skipped, counted in the `parse-warnings` output, and listed in the step summary and PR comment with a link to open an issue here.
 
