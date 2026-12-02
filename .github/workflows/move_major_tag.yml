@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Exact published release tag to retry (for example v3.0.0)'
+        description: 'Confirm the GitHub release is published, then enter its exact tag (for example v3.0.0)'
         required: true
         type: string
 

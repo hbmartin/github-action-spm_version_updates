@@ -314,8 +314,12 @@ major_tag="v${release_version%%.*}"
    - Check the version and metadata on the [Marketplace listing](https://github.com/marketplace/actions/swift-package-version-updates).
    - Check the GitHub Pages deployment from the release tag and open the published upgrade guide.
 
-3. **Test the released version** by running the E2E workflow from the Actions
-   tab against the floating major tag stored in `$major_tag`.
+3. **Test the released version** with the GitHub CLI. The E2E workflow checks
+   out the floating major tag and runs the action from that checkout.
+
+   ```bash
+   gh workflow run e2e.yml --ref "$major_tag"
+   ```
 
 ## GitHub Marketplace
 
