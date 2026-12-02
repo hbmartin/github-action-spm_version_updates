@@ -186,9 +186,9 @@ jobs:
 
 This action follows semantic versioning:
 
-- **Major (v2.0.0)**: Breaking changes to action interface or behavior
-- **Minor (v1.1.0)**: New features, backward compatible
-- **Patch (v1.0.1)**: Bug fixes, no interface changes
+- **Major (v3.0.0)** — Breaking changes to the action or gems
+- **Minor (v3.1.0)** — Backward-compatible features
+- **Patch (v3.0.1)** — Backward-compatible fixes
 
 This code line requires release version `3.0.0` or later. Cut any v2 maintenance
 release from a branch that preserves v2 compatibility.
@@ -206,7 +206,7 @@ release from a branch that preserves v2 compatibility.
 2. **Bump the version with the rake task** (do not edit version files by hand):
 
    ```bash
-   bundle exec rake 'bump[1.2.0]'
+   bundle exec rake 'bump[3.0.0]'
    ```
 
    This single command keeps everything that must stay in lockstep in sync:
@@ -216,7 +216,7 @@ release from a branch that preserves v2 compatibility.
    - regenerates every `Gemfile.lock` that embeds the path-gem version,
      including `action/Gemfile.lock` (the frozen install on runners records the
      path gem's version, so a stale action lockfile breaks every action run)
-   - commits `Bump version to 1.2.0` and creates the `v1.2.0` tag locally
+   - commits `Bump version to 3.0.0` and creates the `v3.0.0` tag locally
 
    It refuses to run on a dirty working tree, with a malformed version, or
    with a version that is not greater than the current one. It does **not**
@@ -238,32 +238,32 @@ release from a branch that preserves v2 compatibility.
    git pull origin main
    
    # Create release branch
-   git checkout -b release/v1.2.0
+   git checkout -b codex/release-v3.0.0
    ```
 
 2. **Run the pre-release checklist above**: commit any documentation updates,
-   then run `bundle exec rake 'bump[1.2.0]'` as the final commit. The task
-   creates the bump commit and the `v1.2.0` tag locally.
+   then run `bundle exec rake 'bump[3.0.0]'` as the final commit. The task
+   creates the bump commit and the `v3.0.0` tag locally.
 
 3. **Push the branch and create a Pull Request** for review — push the branch
    only, not the tag:
 
    ```bash
-   git push origin release/v1.2.0
+   git push origin codex/release-v3.0.0
    ```
 
    If review feedback requires more commits on the release branch, the local
-   `v1.2.0` tag still points at the original bump commit. Re-point it at the
+   `v3.0.0` tag still points at the original bump commit. Re-point it at the
    final commit before pushing it:
 
    ```bash
-   git tag -f v1.2.0
+   git tag -f v3.0.0
    ```
 
 4. **After PR approval and merge**, push the tag the bump task created:
 
    ```bash
-   git push origin v1.2.0
+   git push origin v3.0.0
    ```
 
    Merge the release PR with a merge commit (not a squash) — the tag points at
@@ -276,19 +276,14 @@ release from a branch that preserves v2 compatibility.
    workflow (a *pending* publisher must be registered before the first release
    of a new gem).
 
-5. **Create GitHub Release**:
-
-   ```bash
-   gh release create v1.2.0 \
-     --title "v1.2.0 - Release Title" \
-     --generate-notes \
-     --draft=false \
-     --prerelease=false
-   ```
+5. **Publish the GitHub release** after both gem versions appear on RubyGems.
+   Use the [Marketplace release form](#github-marketplace) and select the
+   existing release tag. Set it as the latest release and include upgrade notes
+   for any breaking changes.
 
    Publishing the release triggers `move_major_tag.yml`, which first verifies
    that both gems are live on RubyGems at the release version and then moves
-   the floating major tag (e.g. `v1`) to the released commit. If the gem
+   the floating major tag (e.g. `v3`) to the released commit. If the gem
    publish failed, the workflow fails and the floating tag does not move —
    fix the gem release, then retry via the workflow's `workflow_dispatch`
    with the release tag (editing a published release does not re-fire the
@@ -299,50 +294,34 @@ release from a branch that preserves v2 compatibility.
 1. **Verify the floating major tag moved** (automated by `move_major_tag.yml`):
 
    ```bash
-   # Both should print the same commit for a v1.x.y release.
-   git ls-remote origin refs/tags/v1 refs/tags/v1.2.0
+   # Both should print the same commit for v3.0.0.
+   git ls-remote origin refs/tags/v3 refs/tags/v3.0.0
    ```
 
 2. **Verify marketplace listing**:
-   - Check that the action appears correctly in [GitHub Marketplace](https://github.com/marketplace)
-   - Verify all metadata and descriptions are correct
+   - Check the version and metadata on the [Marketplace listing](https://github.com/marketplace/actions/swift-package-version-updates).
+   - Check the GitHub Pages deployment from the release tag and open the published upgrade guide.
 
 3. **Test the released version**:
 
    ```yaml
-   - uses: hbmartin/github-action-spm_version_updates@v1
+   - uses: hbmartin/github-action-spm_version_updates@v3
    ```
 
 ## GitHub Marketplace
 
-### Initial Publication
+1. Open the root [`action.yml`](action.yml) on GitHub and click **Draft a release**.
+   For subsequent releases, open **Draft a new release** from the Releases page.
+2. In **Release Action**, select **Publish this Action to the GitHub Marketplace**.
+   If the checkbox is disabled pending the Marketplace Developer Agreement,
+   the repository owner must accept the agreement.
+3. Verify that the action metadata passes validation and select
+   **Dependency management** as the primary category.
+4. Select the existing stable tag, add the release title and notes, and click
+   **Publish release**. GitHub requires two-factor authentication for publishing.
 
-1. **Ensure action.yml is properly configured**:
-
-   ```yaml
-   name: 'Swift Package Version Updates'
-   description: 'Check for available updates to Swift Package Manager dependencies'
-   author: 'hbmartin'
-   branding:
-     icon: 'package'
-     color: 'orange'
-   ```
-
-2. **Create a release** following the process above
-
-3. **Publish to marketplace**:
-   - Go to your repository on GitHub
-   - Click "Use this template" → "Publish to marketplace"
-   - Fill in marketplace details
-   - Submit for review
-
-### Marketplace Updates
-
-The marketplace automatically updates when you create new releases, but you may need to:
-
-1. **Update marketplace metadata** if action.yml changes
-2. **Update screenshots** or descriptions if the UI changes significantly
-3. **Respond to user feedback** and marketplace reviews
+See [GitHub's Marketplace publishing guide](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace)
+for the complete procedure.
 
 ## Troubleshooting
 

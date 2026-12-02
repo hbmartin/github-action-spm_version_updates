@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hbmartin/github-action-spm_version_updates@v1
+      - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
           open-tracking-issue: true
@@ -57,7 +57,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v1
+      - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
           allow-hosts: github.com
@@ -74,7 +74,7 @@ written, so the failure is explained where reviewers look. Make the check
 required in branch protection to actually block the merge.
 
 ```yaml
-- uses: hbmartin/github-action-spm_version_updates@v1
+- uses: hbmartin/github-action-spm_version_updates@v3
   with:
     xcode-project-path: MyApp.xcodeproj
     fail-on: major   # 'minor' also fails on minor; 'patch' fails on any semantic update
@@ -87,7 +87,7 @@ required in branch protection to actually block the merge.
 
 ```yaml
 - id: spm
-  uses: hbmartin/github-action-spm_version_updates@v1
+  uses: hbmartin/github-action-spm_version_updates@v3
   with:
     package-manifest-paths: Modules/Package.swift
 
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: spm
-        uses: hbmartin/github-action-spm_version_updates@v1
+        uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
 
@@ -171,11 +171,11 @@ the runtime is already installed. Both invocations would otherwise manage the
 same single PR comment, so disable commenting on all but one:
 
 ```yaml
-- uses: hbmartin/github-action-spm_version_updates@v1
+- uses: hbmartin/github-action-spm_version_updates@v3
   with:
     package-manifest-paths: Modules/Package.swift
 
-- uses: hbmartin/github-action-spm_version_updates@v1
+- uses: hbmartin/github-action-spm_version_updates@v3
   with:
     package-manifest-paths: BuildTools/Package.swift
     report-above-maximum: true

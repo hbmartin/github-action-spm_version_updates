@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hbmartin/github-action-spm_version_updates@v1
+      - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: |
             Modules/Package.swift
@@ -93,7 +93,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v1
+      - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
           allow-hosts: github.com
@@ -120,7 +120,7 @@ The action now does all of this natively, so that adapter can be deleted.
    generated project) with `package-manifest-paths:` listing your real manifests:
 
    ```diff
-        - uses: hbmartin/github-action-spm_version_updates@v1
+        - uses: hbmartin/github-action-spm_version_updates@v3
           with:
    -        xcode-project-path: .spm-version-updates/PackageChecks.xcodeproj
    +        package-manifest-paths: |
