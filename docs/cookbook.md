@@ -37,9 +37,54 @@ The issue number and URL are available as the `tracking-issue-number` and
 
 ## Checking pull requests from forks
 
-Fork PRs get a read-only token, so commenting requires `pull_request_target`
-— which means the manifests under check are untrusted input. Pin the
-checkout to the PR head, drop credentials, and restrict lookup hosts:
+Fork PRs get a read-only token and no repository secrets on `pull_request`.
+That's the safest place to check them: run fork PRs without commenting, and
+keep the PR comment on a same-repository job. Fork results go to the step
+summary and annotations.
+
+```yaml
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  spm-version-updates:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hbmartin/github-action-spm_version_updates@v3
+        with:
+          package-manifest-paths: Modules/Package.swift
+
+  spm-version-updates-fork:
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hbmartin/github-action-spm_version_updates@v3
+        with:
+          package-manifest-paths: Modules/Package.swift
+          allow-hosts: github.com
+          comment: false
+```
+
+The fork job has no credentials, so a private dependency would fail its
+lookup and fail the run. List private dependencies in `ignore-repos` on the
+fork job.
+
+### Commenting on fork PRs
+
+If fork PRs must get a PR comment, use `pull_request_target`. The job then
+holds a write token while checking untrusted manifests, so pin the checkout
+to the PR head, drop credentials, and restrict lookup hosts:
 
 ```yaml
 on:
@@ -161,7 +206,24 @@ jobs:
           branch: spm-version-bumps
           title: Bump Swift package dependencies
           commit-message: Bump Swift package dependencies
+          # token: ${{ secrets.SPM_BUMP_TOKEN }}  # needed for CI to run on the PR
 ```
+
+Two repository settings affect this workflow:
+
+- **Workflow-created PRs:** enable *Settings → Actions → General → Allow
+  GitHub Actions to create and approve pull requests*, or the PR step fails.
+- **CI on the bump PR:** GitHub doesn't start other workflows for events
+  caused by the default `GITHUB_TOKEN`, so CI won't run on a PR it opens and
+  required checks never report. To get CI, pass a GitHub App token or a
+  fine-grained personal access token with read and write access to contents
+  and pull requests as `token:`. Otherwise, close and reopen the PR to
+  trigger CI by hand.
+
+To raise declared requirements as well as pins, add `apply-updates: true` to
+the check step. It rewrites in-range requirements and exact pins only; new
+major versions (above-maximum updates), branch pins, and revision pins still
+need a manual manifest edit.
 
 ## Different settings per manifest in one job
 
@@ -182,6 +244,11 @@ same single PR comment, so disable commenting on all but one:
     comment: false        # the first invocation owns the PR comment
     setup-ruby: false     # runtime already installed by the first invocation
 ```
+
+If one job mixes source modes, run the `xcode-project-path` invocation first
+or leave `setup-ruby` enabled on every invocation. A manifest or
+resolved-only setup skips the Xcode parser gems, so a later Xcode invocation
+with `setup-ruby: false` fails its runtime check.
 
 If both groups should share one comment and one set of options, pass both
 paths to a single invocation instead — that's the default multi-manifest

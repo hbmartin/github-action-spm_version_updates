@@ -502,6 +502,22 @@ module Danger
           expect_warnings
         end
 
+        it "Checks dependencies on allowed hosts case-insensitively" do
+          @my_plugin.allow_hosts = ["GitHub.com"]
+          @my_plugin.check_manifests(build_tools_manifest)
+
+          expect(@dangerfile.status_report[:warnings].size).to eq(2)
+        end
+
+        it "Raises before fetching version tags when a dependency host is not allowed", :aggregate_failures do
+          @my_plugin.allow_hosts = ["gitlab.com"]
+
+          expect {
+            @my_plugin.check_manifests(build_tools_manifest)
+          }.to raise_error(SpmChecker::DisallowedRepositoryHost, /github\.com.*allow-hosts/)
+          expect(GitOperations).not_to have_received(:version_tags)
+        end
+
         it "Suppresses semantic warnings with repo rules from a YAML file" do
           Dir.mktmpdir do |dir|
             rules_path = File.join(dir, "repo-rules.yml")
