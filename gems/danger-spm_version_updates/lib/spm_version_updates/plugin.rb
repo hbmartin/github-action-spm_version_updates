@@ -12,6 +12,10 @@ module Danger
   # @example Check dependencies declared in Package.swift manifests
   #          spm_version_updates.check_manifests(["Modules/Package.swift"])
   #
+  # @example Restrict version lookups to known hosts on untrusted pull requests
+  #          spm_version_updates.allow_hosts = ["github.com"]
+  #          spm_version_updates.check_manifests(["Modules/Package.swift"])
+  #
   # @see  hbmartin/danger-spm_version_updates
   # @tags swift, spm, swift package manager, xcode, xcodeproj, version, updates
   #
@@ -43,6 +47,11 @@ module Danger
     # Path to a YAML file with per-repository semantic update suppression rules
     # @return   [String]
     attr_accessor :repo_rules_path
+
+    # Git remote hostnames allowed for version lookups, default empty (any host).
+    # A dependency on any other host raises before git contacts it.
+    # @return   [Array<String>]
+    attr_accessor :allow_hosts
 
     # A method that you can call from your Dangerfile
     # @param   [String] xcodeproj_path
@@ -95,6 +104,7 @@ module Danger
       checker.report_above_maximum = report_above_maximum
       checker.report_pre_releases = report_pre_releases
       checker.ignore_repos = Array(ignore_repos)
+      checker.allow_hosts = Array(allow_hosts)
     end
 
     def emit_checker_warnings(result)
