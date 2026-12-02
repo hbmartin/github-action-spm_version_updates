@@ -291,7 +291,8 @@ The core gem keeps the existing checker configuration accessors and adds:
 | `ManifestUpdater.rewrite(content, updates)` and `ManifestUpdater.update_file(path, updates)` | Rewrite supported manifest requirements from structured update records. |
 
 The v2.0.0 release supports Ruby 3.2 and newer. See the
-[v3 upgrade notes](upgrading-to-v3.md) for the Ruby changes in the next major release.
+[v3 upgrade notes](https://hbmartin.github.io/github-action-spm_version_updates/action/file.upgrading-to-v3.html)
+for the Ruby changes in the next major release.
 
 ## Full option matrix
 

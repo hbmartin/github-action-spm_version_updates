@@ -80,6 +80,7 @@ DOCS_LAYERS = {
     guides: [
       "docs/architecture.md",
       "docs/upgrading-to-v2.md",
+      "docs/upgrading-to-v3.md",
       "docs/repo-rules.md",
     ]
   },
@@ -90,6 +91,7 @@ DOCS_LAYERS = {
     guides: [
       "docs/architecture.md",
       "docs/upgrading-to-v2.md",
+      "docs/upgrading-to-v3.md",
       "docs/swiftpm-manifest-mode.md",
       "docs/repo-rules.md",
     ]
@@ -101,6 +103,7 @@ DOCS_LAYERS = {
     guides: [
       "docs/architecture.md",
       "docs/upgrading-to-v2.md",
+      "docs/upgrading-to-v3.md",
       "docs/swiftpm-manifest-mode.md",
       "docs/cookbook.md",
       "docs/security.md",
@@ -238,6 +241,7 @@ task :bump, [:version] do |_task, args|
   current = source[/VERSION = "([^"]+)"/, 1]
   abort("Could not find the VERSION constant in #{VERSION_FILE}") unless current
   abort("New version #{version} must be greater than current #{current}") if Gem::Version.new(version) <= Gem::Version.new(current)
+  sh("bash", ".github/scripts/check_release_major.sh", version)
 
   File.write(VERSION_FILE, source.sub(/VERSION = "[^"]+"/, %(VERSION = "#{version}")))
 

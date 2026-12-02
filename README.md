@@ -252,9 +252,11 @@ Xcode project parser dependency, so manifest and resolved-only runs avoid
 installing `xcodeproj`.
 
 Ruby setup puts Ruby 3.4 first on `PATH` for later steps in the same job.
-If those steps need a different Ruby or gems installed under it, run this
-action in a separate job or rerun your original Ruby setup with the same
-Bundler settings before those steps. See the [v3 upgrade notes](docs/upgrading-to-v3.md).
+If those steps need a different Ruby, run this action in a separate job or
+restore your original Ruby and Bundler settings after the last action
+invocation that reuses the installed bundle. If you switch Ruby earlier,
+enable `setup-ruby` on the next invocation.
+See the [v3 upgrade notes](https://hbmartin.github.io/github-action-spm_version_updates/action/file.upgrading-to-v3.html).
 
 If a job invokes this action multiple times, leave `setup-ruby` enabled on the
 first invocation and set `setup-ruby: false` on later invocations that use the
