@@ -55,7 +55,7 @@ inputs:
     required: false
     default: '4'
   allow-missing-resolved:
-    description: 'When true, missing Package.resolved files are reported as warnings instead of failing the run.'
+    description: 'When true in manifest or resolved-only mode, missing Package.resolved files are reported as warnings instead of failing the run.'
     required: false
     default: 'false'
   apply-updates:

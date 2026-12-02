@@ -22,18 +22,14 @@ On your own branches, contacting the hosts named in your manifests is routine.
 A pull request from a fork, however, can rewrite those URLs, so treat fork
 runs as untrusted:
 
-- **Fork PRs get a read-only `GITHUB_TOKEN`**, so the comment step can't
-  write. The lowest-risk option is a [read-only check](#read-only-fork-pr-check)
-  on `pull_request` with `comment: false`: results go to the step summary and
-  annotations, and the job holds no write token or secrets. To comment on
-  fork PRs, trigger with `pull_request_target` (review the
-  [security implications](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/))
-  or post the results from a separate, trusted workflow.
-- **Fork PR manifests are untrusted input.** With `pull_request_target`,
-  checking out the PR head lets a fork change `Package.swift` or `.xcodeproj`
-  dependency URLs. Because lookups use `git ls-remote`, a malicious PR could
-  point the runner at hosts it can reach and at credentials already available
-  to git.
+- **Fork PRs get a read-only `GITHUB_TOKEN` and no repository secrets by
+  default on `pull_request`.** Run the check with `comment: false` and read
+  the results in the step summary and annotations. See the
+  [fork workflow](#hardened-fork-pr-workflow) for the required settings and the
+  [separate publisher](#commenting-on-fork-prs) if you need comments.
+- **Fork PR manifests and lockfiles are untrusted input.** A fork can change
+  the dependency URLs used by `git ls-remote`. Keep credentials and private
+  network access out of the fork job and validate the declared dependency hosts.
 
 ## Transport restrictions
 
@@ -47,8 +43,10 @@ silently treated as "no updates".
 
 ## Restricting hosts with `allow-hosts`
 
-`allow-hosts` is the main control for untrusted runs: it limits which hosts
-`git ls-remote` may contact at all.
+`allow-hosts` validates the hostname declared in each dependency URL that
+requires a lookup before passing that URL to Git. Use runner egress controls
+to enforce network destinations after Git applies its own configuration or
+follows redirects.
 
 ```yaml
 with:
@@ -66,105 +64,70 @@ Matching semantics:
 - An empty `allow-hosts` (the default) allows any host reachable over the
   allowed transports.
 
-When a dependency's host is not on the list, the action **fails before
-contacting git** and writes `blocked=true` plus a descriptive
+When a lookup requires a host that is outside the list, the action fails
+before invoking Git for that dependency and writes `blocked=true` plus an
 `error-message` output naming the dependency and host.
 
 ## Hardened fork-PR workflow
 
-### Read-only fork-PR check
+Use the cookbook's [two-job `pull_request` workflow](cookbook.md#checking-pull-requests-from-forks).
+The fork job inherits `contents: read`, disables checkout credential
+persistence, and posts results to the step summary and annotations. The
+same-repository job declares both `contents: read` and `pull-requests: write`
+at the job level to post the PR comment.
 
-Run fork PRs on `pull_request`, where the token is read-only and repository
-secrets are not exposed, and let a separate same-repository job keep posting
-the PR comment:
+In private repositories, verify that the settings for sending write tokens
+and secrets to fork workflows are disabled. See [GitHub's private-fork settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#enabling-workflows-for-forks-of-private-repositories).
 
-```yaml
-on:
-  pull_request:
+List private dependencies in `ignore-repos` on the fork job so it skips them
+before checking the hostname or looking up tags. On trusted runs that check
+private dependencies, set `cache-version-tags: false` and clear any existing
+shared caches that hold private tags. Fork workflows can restore caches from
+the base branch. See [GitHub's cache access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache).
 
-permissions:
-  contents: read
+### Commenting on fork PRs
 
-jobs:
-  spm-version-updates-fork:
-    if: github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v3
-        with:
-          package-manifest-paths: Modules/Package.swift
-          allow-hosts: github.com
-          comment: false
-```
-
-Give the same-repository job the opposite condition
-(`github.event.pull_request.head.repo.full_name == github.repository`) and
-`pull-requests: write` so it can comment.
-
-The fork job has no credentials, so a private dependency fails its lookup and
-fails the run. List private dependencies in `ignore-repos` for the fork job;
-ignored repositories are skipped before the host check and before any git
-lookup.
-
-### Commenting on fork PRs with `pull_request_target`
-
-Use this only if fork PRs must get a PR comment. The job runs with a write
-token, so pin the checkout to the PR head, drop credentials, and restrict
-hosts:
-
-```yaml
-on:
-  pull_request_target:
-
-permissions:
-  contents: read
-  pull-requests: write
-
-jobs:
-  spm-version-updates:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v3
-        with:
-          package-manifest-paths: Modules/Package.swift
-          allow-hosts: github.com
-```
+Keep fork checks on read-only `pull_request` and publish a small report as an
+artifact. Use a separate, trusted `workflow_run` workflow with `actions: read`
+and `pull-requests: write` to post the comment. Have the publisher verify the
+source workflow and match the target PR to the originating run before
+commenting. Validate the report and handle it as untrusted data. Keep the
+publisher's code and configuration on a trusted ref and keep the fork
+checkout out of that job. See the [GitHub Security Lab pattern](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/).
 
 ## Danger plugin on untrusted pull requests
 
-The [Danger plugin](../README.md#danger-plugin) runs the same `git ls-remote`
-lookups, but it inherits whatever triggers and secrets your Danger job already
-has. If Danger checks fork PRs (with `pull_request_target`, or with a token
-secret so it can comment), set `allow_hosts` in the Dangerfile and keep git
-credentials such as SSH keys, `.netrc` files, and credential helpers out of
-that job:
+Danger evaluates its `Dangerfile` as Ruby and can load code from its working
+directory. A privileged Danger job must take its working directory, Gemfile,
+lockfile, Dangerfile, imports, and local plugins from a trusted ref. Read
+fork manifests and their `Package.resolved` files from a separate checkout
+as data. Keep Git credentials and extra secrets out of the fork check.
+
+For a Danger check that reads untrusted dependencies, use plugin version
+`3.1.0` or newer within the 3.x series. In the Gemfile:
+
+```ruby
+gem "danger-spm_version_updates", "~> 3.1"
+```
+
+In the trusted Dangerfile, set the expected hostnames:
 
 ```ruby
 spm_version_updates.allow_hosts = ["github.com"]
-spm_version_updates.check_manifests(["Modules/Package.swift"])
+spm_version_updates.check_manifests(["../fork-source/Modules/Package.swift"])
 ```
 
-`allow_hosts` uses the same matching rules as `allow-hosts`, and an off-list
-host raises and fails the Danger run before git contacts it. It requires
-`danger-spm_version_updates` 3.1.0 or newer.
+`allow_hosts` uses the same declared-hostname check as `allow-hosts`. A
+lookup with an off-list hostname raises before Git runs for that dependency.
+If a compatible plugin is unavailable or the Danger job runs fork-provided
+Ruby, use the [read-only Action workflow](#hardened-fork-pr-workflow) for fork checks.
 
 ## Checklist for untrusted runs
 
-- [ ] Check out the PR head with `persist-credentials: false` so the
-      workflow's token is not left in the git credential store.
-- [ ] Set `allow-hosts` to the host(s) your real dependencies live on
-      (`allow_hosts` in a Dangerfile).
-- [ ] List private dependencies in `ignore-repos` when the job has no
-      credentials to reach them.
-- [ ] Don't expose extra secrets, SSH keys, or private-network access to the
-      job — anything git can already authenticate with, a rewritten manifest
-      URL can point at.
-- [ ] Keep `permissions` minimal: `contents: read` plus `pull-requests: write`
-      (and `issues: write` only with `open-tracking-issue: true`).
+- [ ] Use `pull_request` with `contents: read`, `persist-credentials: false`,
+      and `comment: false` for fork checks.
+- [ ] Keep secrets, SSH keys, and private-network access on trusted jobs.
+- [ ] Set `allow-hosts` to expected dependency hosts (`allow_hosts` in Danger).
+- [ ] Ignore private dependencies on fork runs and keep private tags out of
+      shared caches.
+- [ ] Grant write permissions only to trusted jobs that publish results.

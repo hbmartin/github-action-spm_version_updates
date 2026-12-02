@@ -12,7 +12,7 @@ module Danger
   # @example Check dependencies declared in Package.swift manifests
   #          spm_version_updates.check_manifests(["Modules/Package.swift"])
   #
-  # @example Restrict version lookups to known hosts on untrusted pull requests
+  # @example Validate declared dependency hostnames before version lookups
   #          spm_version_updates.allow_hosts = ["github.com"]
   #          spm_version_updates.check_manifests(["Modules/Package.swift"])
   #
@@ -48,8 +48,8 @@ module Danger
     # @return   [String]
     attr_accessor :repo_rules_path
 
-    # Git remote hostnames allowed for version lookups, default empty (any host).
-    # A dependency on any other host raises before git contacts it.
+    # Declared hostnames allowed for version lookups, default empty (no validation).
+    # A lookup with an off-list hostname raises before Git runs for that dependency.
     # @return   [Array<String>]
     attr_accessor :allow_hosts
 
