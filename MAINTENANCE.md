@@ -194,18 +194,27 @@ release from a branch that preserves v2 compatibility.
 
 ### Pre-Release Checklist
 
+Replace `X.Y.Z` with the intended release version. Keep these variables in
+the same shell for the release commands below.
+
+```bash
+release_version=X.Y.Z
+release_tag="v${release_version}"
+release_branch="release/${release_tag}"
+major_tag="v${release_version%%.*}"
+```
+
 1. **Update documentation and commit it first**:
    - Update any version strings in documentation
    - Update README examples to use the new version
 
-   Commit these before bumping — the bump task requires a clean working tree
-   and creates the release tag, so it must be the last commit so the tag
-   contains everything.
+   Commit these before bumping so the working tree is clean and the release
+   tag includes the documentation changes.
 
 2. **Bump the version with the rake task** (do not edit version files by hand):
 
    ```bash
-   bundle exec rake 'bump[3.0.0]'
+   bundle exec rake "bump[$release_version]"
    ```
 
    This single command keeps everything that must stay in lockstep in sync:
@@ -215,7 +224,7 @@ release from a branch that preserves v2 compatibility.
    - regenerates every `Gemfile.lock` that embeds the path-gem version,
      including `action/Gemfile.lock` (the frozen install on runners records the
      path gem's version, so a stale action lockfile breaks every action run)
-   - commits `Bump version to 3.0.0` and creates the `v3.0.0` tag locally
+   - commits the bump and creates `$release_tag` locally
 
    It refuses to run on a dirty working tree, with a malformed version, or
    with a version that is not greater than the current one. It does **not**
@@ -237,36 +246,40 @@ release from a branch that preserves v2 compatibility.
    git pull origin main
    
    # Create release branch
-   git checkout -b release/v3.0.0
+   git checkout -b "$release_branch"
    ```
 
-2. **Run the pre-release checklist above**: commit any documentation updates,
-   then run `bundle exec rake 'bump[3.0.0]'` as the final commit. The task
-   creates the bump commit and the `v3.0.0` tag locally.
+2. **Run the pre-release checklist above**. Commit any documentation updates,
+   then run the bump task to create the bump commit and `$release_tag` locally.
 
 3. **Push the branch and create a Pull Request** for review — push the branch
    only, not the tag:
 
    ```bash
-   git push origin release/v3.0.0
+   git push --no-follow-tags origin "refs/heads/$release_branch"
    ```
 
-   If review feedback requires more commits on the release branch, the local
-   `v3.0.0` tag still points at the original bump commit. Re-point it at the
-   final commit before pushing it:
+   If review feedback requires more commits on the release branch, run this
+   from the final release commit. The lookup must succeed and confirm that
+   the exact tag is absent from `origin` before the local tag can move.
 
    ```bash
-   git tag -f v3.0.0
+   remote_tag=$(git ls-remote --refs origin "refs/tags/$release_tag") &&
+     test -z "$remote_tag" &&
+     git tag -f "$release_tag" HEAD
    ```
+
+   Stop if this command fails. A published release tag must keep pointing at
+   its original commit.
 
 4. **After PR approval and merge**, push the tag the bump task created:
 
    ```bash
-   git push origin v3.0.0
+   git push --no-follow-tags origin "refs/tags/$release_tag"
    ```
 
    Merge the release PR with a merge commit (not a squash) — the tag points at
-   the release branch's bump commit, which must remain reachable from `main`.
+   the final release commit, which must remain reachable from `main`.
 
    Pushing the tag triggers `push_gem.yml`, which verifies the tag against the
    version constant, then publishes `spm_version_updates` followed by
@@ -282,8 +295,8 @@ release from a branch that preserves v2 compatibility.
 
    Publishing the release triggers `move_major_tag.yml`, which first verifies
    that both gems are live on RubyGems at the release version and then moves
-   the floating major tag (e.g. `v3`) to the released commit. If the gem
-   publish failed, the workflow fails and the floating tag does not move —
+   the floating major tag to the released commit. If gem publishing fails,
+   the workflow fails and the floating tag does not move —
    fix the gem release, then retry via the workflow's `workflow_dispatch`
    with the release tag (editing a published release does not re-fire the
    event). Prereleases and non-`vX.Y.Z` tags do not move the floating tag.
@@ -293,19 +306,16 @@ release from a branch that preserves v2 compatibility.
 1. **Verify the floating major tag moved** (automated by `move_major_tag.yml`):
 
    ```bash
-   # Both should print the same commit for v3.0.0.
-   git ls-remote origin refs/tags/v3 refs/tags/v3.0.0
+   # Both refs should point to the same commit.
+   git ls-remote --refs origin "refs/tags/$major_tag" "refs/tags/$release_tag"
    ```
 
 2. **Verify marketplace listing**:
    - Check the version and metadata on the [Marketplace listing](https://github.com/marketplace/actions/swift-package-version-updates).
    - Check the GitHub Pages deployment from the release tag and open the published upgrade guide.
 
-3. **Test the released version**:
-
-   ```yaml
-   - uses: hbmartin/github-action-spm_version_updates@v3
-   ```
+3. **Test the released version** by running the E2E workflow from the Actions
+   tab against the floating major tag stored in `$major_tag`.
 
 ## GitHub Marketplace
 

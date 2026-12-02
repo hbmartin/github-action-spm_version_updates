@@ -497,6 +497,11 @@ uses: hbmartin/github-action-spm_version_updates@v3
 
 You can also pin to an exact release (e.g. `@v3.0.0`) or to a commit SHA for maximum reproducibility.
 
+When upgrading from `@v1`, replace `fail-on-updates: true` with `fail-on: true`
+or `fail-on: any` to keep failing the action when updates are found. See the
+[v2 upgrade guide](https://hbmartin.github.io/github-action-spm_version_updates/action/file.upgrading-to-v2.html)
+and the [v3 upgrade guide](https://hbmartin.github.io/github-action-spm_version_updates/action/file.upgrading-to-v3.html).
+
 ## Development
 
 This repository hosts three layered components:
