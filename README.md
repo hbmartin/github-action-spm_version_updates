@@ -3,7 +3,7 @@
 [![CI](https://github.com/hbmartin/github-action-spm_version_updates/actions/workflows/lint_and_test.yml/badge.svg)](https://github.com/hbmartin/github-action-spm_version_updates/actions/workflows/lint_and_test.yml)
 [![CodeFactor](https://www.codefactor.io/repository/github/hbmartin/github-action-spm_version_updates/badge/main)](https://www.codefactor.io/repository/github/hbmartin/github-action-spm_version_updates/overview/main)
 [![Release](https://img.shields.io/github/v/release/hbmartin/github-action-spm_version_updates?sort=semver&logo=github)](https://github.com/hbmartin/github-action-spm_version_updates/releases)
-[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Swift%20Package%20Version%20Updates-blue?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/spm-version-updates)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Swift%20Package%20Version%20Updates-blue?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/swift-package-version-updates)
 [![Gem Version](https://img.shields.io/gem/v/danger-spm_version_updates?logo=rubygems&label=danger%20plugin)](https://rubygems.org/gems/danger-spm_version_updates)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -12,7 +12,7 @@ Automatically detect and report available updates for your Swift Package Manager
 🚀 **Fast, lightweight, and works without Swift or Xcode installed on your CI runner** — it parses your manifests directly and checks each dependency with `git ls-remote`, so there's no macOS runner, no Swift toolchain, and no Xcode to install.
 
 ```yaml
-- uses: hbmartin/github-action-spm_version_updates@v1
+- uses: hbmartin/github-action-spm_version_updates@v3
   with:
     xcode-project-path: 'MyApp.xcodeproj'   # or: package-manifest-paths
 ```
@@ -101,7 +101,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
-      - uses: hbmartin/github-action-spm_version_updates@v1
+      - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           xcode-project-path: 'MyApp.xcodeproj'
 ```
@@ -127,7 +127,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hbmartin/github-action-spm_version_updates@v1
+      - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: |
             Modules/Package.swift
@@ -346,7 +346,7 @@ Use `fail-on: major` when only major semantic-version updates should fail the jo
 
 ```yaml
 - id: spm-updates
-  uses: hbmartin/github-action-spm_version_updates@v1
+  uses: hbmartin/github-action-spm_version_updates@v3
   with:
     package-manifest-paths: Modules/Package.swift
     fail-on: major
@@ -402,7 +402,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: spm
-    uses: hbmartin/github-action-spm_version_updates@v1
+    uses: hbmartin/github-action-spm_version_updates@v3
     with:
       package-manifest-paths: Package.swift
       apply-updates: 'true'
@@ -419,7 +419,7 @@ Apply mode requires `package-manifest-paths`. Xcode project files are not rewrit
 ## Advanced configuration
 
 ```yaml
-- uses: hbmartin/github-action-spm_version_updates@v1
+- uses: hbmartin/github-action-spm_version_updates@v3
   with:
     package-manifest-paths: |
       Modules/Package.swift
@@ -492,10 +492,10 @@ The [troubleshooting guide](docs/troubleshooting.md) covers the common failure m
 Pin to a major version tag so you automatically receive backward-compatible updates:
 
 ```yaml
-uses: hbmartin/github-action-spm_version_updates@v1
+uses: hbmartin/github-action-spm_version_updates@v3
 ```
 
-You can also pin to an exact release (e.g. `@v1.0.0`) or to a commit SHA for maximum reproducibility.
+You can also pin to an exact release (e.g. `@v3.0.0`) or to a commit SHA for maximum reproducibility.
 
 ## Development
 
