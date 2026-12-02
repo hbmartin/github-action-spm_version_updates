@@ -40,6 +40,10 @@ jobs:
             exit 0
           fi
           version="${RELEASE_TAG#v}"
+          # Historical release tags can predate the guard.
+          if [[ -f .github/scripts/check_release_major.sh ]]; then
+            bash .github/scripts/check_release_major.sh "$version"
+          fi
           for gem in spm_version_updates danger-spm_version_updates; do
             found=""
             for attempt in $(seq 1 10); do

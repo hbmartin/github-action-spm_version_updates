@@ -25,9 +25,7 @@ jobs:
         with:
           ruby-version: ruby
 
-      # Verify the pushed tag matches the gem version constant before anything
-      # is published, so a mistagged release fails fast.
-      - name: Verify tag matches gem version
+      - name: Verify release tag and major version
         run: |
           set -euo pipefail
           version="$(ruby -e 'require "./gems/spm_version_updates/lib/spm_version_updates/version"; print SpmVersionUpdates::VERSION')"
@@ -35,6 +33,7 @@ jobs:
             echo "::error::Pushed tag ${GITHUB_REF_NAME} does not match gem version v${version} (gems/spm_version_updates/lib/spm_version_updates/version.rb)"
             exit 1
           fi
+          bash .github/scripts/check_release_major.sh "$version"
 
       - name: Install core gem bundle
         working-directory: gems/spm_version_updates

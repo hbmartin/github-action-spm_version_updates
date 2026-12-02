@@ -190,6 +190,9 @@ This action follows semantic versioning:
 - **Minor (v1.1.0)**: New features, backward compatible
 - **Patch (v1.0.1)**: Bug fixes, no interface changes
 
+This code line requires release version `3.0.0` or later. Cut any v2 maintenance
+release from a branch that preserves v2 compatibility.
+
 ### Pre-Release Checklist
 
 1. **Update documentation and commit it first**:
