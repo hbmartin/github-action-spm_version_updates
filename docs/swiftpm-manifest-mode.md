@@ -310,9 +310,9 @@ plugin accessors mirror the action inputs of the same name; see the
 
 ## A note on versioning
 
-Examples above pin to `@v1`. Pinning to the major tag means you automatically
+Examples above pin to `@v3`. Pinning to the major tag means you automatically
 receive backward-compatible updates. You can also pin to an exact release (e.g.
-`@v1.0.0`) or to a commit SHA for maximum reproducibility.
+`@v3.0.0`) or to a commit SHA for maximum reproducibility.
 
 ## Still using a classic Xcode project?
 

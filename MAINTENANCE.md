@@ -9,7 +9,6 @@ This document provides instructions for maintaining, developing, and releasing t
 - Ruby 3.3 or newer
 - Bundler 4.1.1
 - Git
-- GitHub CLI (`gh`) for release management
 
 ### Local Development
 
@@ -238,7 +237,7 @@ release from a branch that preserves v2 compatibility.
    git pull origin main
    
    # Create release branch
-   git checkout -b codex/release-v3.0.0
+   git checkout -b release/v3.0.0
    ```
 
 2. **Run the pre-release checklist above**: commit any documentation updates,
@@ -249,7 +248,7 @@ release from a branch that preserves v2 compatibility.
    only, not the tag:
 
    ```bash
-   git push origin codex/release-v3.0.0
+   git push origin release/v3.0.0
    ```
 
    If review feedback requires more commits on the release branch, the local

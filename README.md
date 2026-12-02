@@ -495,7 +495,7 @@ Pin to a major version tag so you automatically receive backward-compatible upda
 uses: hbmartin/github-action-spm_version_updates@v3
 ```
 
-You can also pin to an exact release (e.g. `@v1.0.0`) or to a commit SHA for maximum reproducibility.
+You can also pin to an exact release (e.g. `@v3.0.0`) or to a commit SHA for maximum reproducibility.
 
 ## Development
 
