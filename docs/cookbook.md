@@ -35,11 +35,17 @@ jobs:
 The issue number and URL are available as the `tracking-issue-number` and
 `tracking-issue-url` outputs.
 
+If this job looks up private dependencies and can save a cache that fork
+workflows can restore, set `cache-version-tags: false`. Follow the
+[fork cache guidance](#checking-pull-requests-from-forks) when updating an
+existing workflow.
+
 ## Checking pull requests from forks
 
 Use `pull_request` for fork checks. This workflow gives the fork job a
 read-only token and sends its results to the step summary and annotations.
 The same-repository job has its own permissions for posting PR comments.
+Use the fork job on its own when Danger covers all same-repository PR checks.
 For private repositories, keep the options that send write tokens and
 secrets to fork workflows disabled.
 
@@ -78,9 +84,14 @@ jobs:
 ```
 
 Set `allow-hosts` to the expected dependency hosts and list private
-dependencies in `ignore-repos` on the fork job. Set `cache-version-tags: false`
-on trusted jobs that look up private dependencies so they keep private tags
-out of caches that fork workflows can read. See the [security guide](security.md#hardened-fork-pr-workflow).
+dependencies in `ignore-repos` on the fork job.
+
+Fork workflows can restore caches saved on the default branch or on the
+PR's base branch, including caches saved by another workflow. Set
+`cache-version-tags: false` whenever an invocation checks private
+dependencies and can save a cache that a fork workflow can restore. Apply
+this rule across all triggers and delete existing shared tag caches that may
+contain private tags. See the [security guide](security.md#hardened-fork-pr-workflow).
 
 ### Commenting on fork PRs
 
@@ -132,11 +143,22 @@ available", so the recipe falls back to `message` for anything unusual.
 
 ## Opening an automatic bump PR
 
-Run this workflow on the default branch with your project's Swift toolchain.
+Use your project's Swift toolchain. Scheduled runs use the default branch,
+and manual runs check the full branch ref. An explicit checkout ref lets
+each retry fetch the branch tip.
+
 The resolver step uses `source` and `package_identity` to refresh the
 lockfiles for in-constraint version updates, branch updates, and any exact
 pins successfully rewritten by apply mode. A failed check or resolver step
 stops the job before PR creation.
+
+The resolver refreshes the `Package.resolved` next to each manifest. If
+`package-resolved-paths` points the check at lockfiles elsewhere, such as an
+Xcode workspace's, this recipe doesn't update them and the same updates keep
+being reported.
+
+For private dependencies, follow the
+[fork cache guidance](#checking-pull-requests-from-forks).
 
 ```yaml
 name: SPM auto-bump
@@ -151,19 +173,23 @@ permissions:
 
 jobs:
   bump:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event_name == 'schedule' && github.ref || format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - id: spm
         uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
-          # apply-updates: true    # also rewrite supported requirements
-          # check-when-exact: true # include exact pins, which can cross majors
+          # apply-updates: true       # also rewrite supported requirements
+          # check-when-exact: true    # include exact pins, which can cross majors
+          # cache-version-tags: false # private deps when forks can restore the cache
 
       - name: Refresh Swift package lockfiles
         shell: bash
