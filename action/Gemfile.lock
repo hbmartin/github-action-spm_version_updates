@@ -1,7 +1,7 @@
 PATH
   remote: ../gems/spm_version_updates
   specs:
-    spm_version_updates (3.0.0)
+    spm_version_updates (3.0.1)
       semverify (~> 0.3)
 
 GEM
