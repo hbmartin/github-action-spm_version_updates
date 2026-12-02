@@ -37,10 +37,11 @@ The issue number and URL are available as the `tracking-issue-number` and
 
 ## Checking pull requests from forks
 
-Fork PRs get a read-only token and no repository secrets on `pull_request`.
-That's the safest place to check them: run fork PRs without commenting, and
-keep the PR comment on a same-repository job. Fork results go to the step
-summary and annotations.
+Use `pull_request` for fork checks. This workflow gives the fork job a
+read-only token and sends its results to the step summary and annotations.
+The same-repository job has its own permissions for posting PR comments.
+For private repositories, keep the options that send write tokens and
+secrets to fork workflows disabled.
 
 ```yaml
 on:
@@ -76,40 +77,15 @@ jobs:
           comment: false
 ```
 
-The fork job has no credentials, so a private dependency would fail its
-lookup and fail the run. List private dependencies in `ignore-repos` on the
-fork job.
+Set `allow-hosts` to the expected dependency hosts and list private
+dependencies in `ignore-repos` on the fork job. Set `cache-version-tags: false`
+on trusted jobs that look up private dependencies so they keep private tags
+out of caches that fork workflows can read. See the [security guide](security.md#hardened-fork-pr-workflow).
 
 ### Commenting on fork PRs
 
-If fork PRs must get a PR comment, use `pull_request_target`. The job then
-holds a write token while checking untrusted manifests, so pin the checkout
-to the PR head, drop credentials, and restrict lookup hosts:
-
-```yaml
-on:
-  pull_request_target:
-
-permissions:
-  contents: read
-  pull-requests: write
-
-jobs:
-  spm-version-updates:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v3
-        with:
-          package-manifest-paths: Modules/Package.swift
-          allow-hosts: github.com
-```
-
-Read the [security guide](security.md) before enabling this — it explains
-what a malicious fork PR could otherwise do.
+If fork PRs need a comment, keep the check read-only and use a separate,
+trusted workflow to publish the report. See the [trusted publisher pattern](security.md#commenting-on-fork-prs).
 
 ## Blocking merges on major updates
 
@@ -156,14 +132,11 @@ available", so the recipe falls back to `message` for anything unusual.
 
 ## Opening an automatic bump PR
 
-In manifest mode, each update carries a ready-to-run `suggested_command`
-(`swift package update <identity>`) and a `source` naming the manifest it
-applies to. A scheduled job on a macOS runner (for the Swift toolchain) can
-apply every in-constraint update and open one PR with the result.
-
-Updates that also carry `suggested_requirement` need a manifest edit first
-(the new version is outside the declared constraint), so the script below
-skips them — they keep being reported until you bump the constraint.
+Run this workflow on the default branch with your project's Swift toolchain.
+The resolver step uses `source` and `package_identity` to refresh the
+lockfiles for in-constraint version updates, branch updates, and any exact
+pins successfully rewritten by apply mode. A failed check or resolver step
+stops the job before PR creation.
 
 ```yaml
 name: SPM auto-bump
@@ -178,27 +151,36 @@ permissions:
 
 jobs:
   bump:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
 
       - id: spm
         uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
+          # apply-updates: true    # also rewrite supported requirements
+          # check-when-exact: true # include exact pins, which can cross majors
 
-      - name: Apply in-constraint updates
-        if: steps.spm.outputs.updates-found != '0'
+      - name: Refresh Swift package lockfiles
+        shell: bash
         env:
           UPDATES_JSON: ${{ steps.spm.outputs.updates-json }}
+          APPLIED_UPDATES_JSON: ${{ steps.spm.outputs.applied-updates-json }}
         run: |
-          echo "$UPDATES_JSON" |
-            jq -r '.[]
-              | select(.suggested_command != null and .suggested_requirement == null)
-              | [.source, .suggested_command] | @tsv' |
-            sort -u |
-            while IFS="$(printf '\t')" read -r source command; do
-              (cd "$(dirname "$source")" && $command)
+          set -euo pipefail
+          jq -j --argjson applied "$APPLIED_UPDATES_JSON" '
+            ([.[] | select((.type == "version" or .type == "branch") and .suggested_requirement == null)]
+              + [$applied[] | select(.type == "version" and .requirement_kind == "exactVersion")])
+            | map(select((.source // "") != "" and (.package_identity // "") != ""))
+            | unique_by([.source, .package_identity])
+            | .[] | .source, "\u0000", .package_identity, "\u0000"
+          ' <<< "$UPDATES_JSON" |
+            while IFS= read -r -d '' source && IFS= read -r -d '' identity; do
+              swift package --package-path="$(dirname -- "$source")" update -- "$identity"
             done
 
       - uses: peter-evans/create-pull-request@v7
@@ -206,24 +188,25 @@ jobs:
           branch: spm-version-bumps
           title: Bump Swift package dependencies
           commit-message: Bump Swift package dependencies
-          # token: ${{ secrets.SPM_BUMP_TOKEN }}  # needed for CI to run on the PR
+          # token: ${{ secrets.SPM_BUMP_TOKEN }}  # start PR CI without manual approval
 ```
 
-Two repository settings affect this workflow:
+- With the default `GITHUB_TOKEN`, enable *Settings → Actions → General →
+  Allow GitHub Actions to create and approve pull requests*. Matching
+  `pull_request` workflows for `opened`, `synchronize`, and `reopened` wait
+  for a repository writer to select **Approve workflows to run**. Push
+  workflows remain suppressed for pushes made with the default token.
+- To start PR workflows automatically, pass a GitHub App installation token
+  or a fine-grained personal access token with read and write access to
+  contents and pull requests as `token:`. In this configuration, reduce the
+  workflow's default token permissions to `contents: read`.
+  See [GitHub's token rules](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
 
-- **Workflow-created PRs:** enable *Settings → Actions → General → Allow
-  GitHub Actions to create and approve pull requests*, or the PR step fails.
-- **CI on the bump PR:** GitHub doesn't start other workflows for events
-  caused by the default `GITHUB_TOKEN`, so CI won't run on a PR it opens and
-  required checks never report. To get CI, pass a GitHub App token or a
-  fine-grained personal access token with read and write access to contents
-  and pull requests as `token:`. Otherwise, close and reopen the PR to
-  trigger CI by hand.
-
-To raise declared requirements as well as pins, add `apply-updates: true` to
-the check step. It rewrites in-range requirements and exact pins only; new
-major versions (above-maximum updates), branch pins, and revision pins still
-need a manual manifest edit.
+Enable `apply-updates` to rewrite supported in-constraint requirements. With
+`check-when-exact` also enabled, the Action can rewrite exact pins across
+major versions. Updates above a declared constraint still need a manual
+requirement edit. Swift resolves branch updates without a manifest edit.
+Changing a pinned revision requires editing the manifest.
 
 ## Different settings per manifest in one job
 
@@ -245,10 +228,10 @@ same single PR comment, so disable commenting on all but one:
     setup-ruby: false     # runtime already installed by the first invocation
 ```
 
-If one job mixes source modes, run the `xcode-project-path` invocation first
-or leave `setup-ruby` enabled on every invocation. A manifest or
-resolved-only setup skips the Xcode parser gems, so a later Xcode invocation
-with `setup-ruby: false` fails its runtime check.
+Manifest and resolved-only invocations can reuse the same runtime. If a job
+also checks an Xcode project, run the `xcode-project-path` invocation first
+or leave `setup-ruby` enabled for the first Xcode invocation so it installs
+the parser gems.
 
 If both groups should share one comment and one set of options, pass both
 paths to a single invocation instead — that's the default multi-manifest

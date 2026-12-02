@@ -146,9 +146,11 @@ Open your project in your code agent and paste this prompt. The agent will inspe
 
 ```text
 Set up Swift Package Version Updates in this repository. Use the README,
-action.yml, docs/cookbook.md, and docs/security.md at
-https://github.com/hbmartin/github-action-spm_version_updates/tree/v3 as
-references.
+docs/cookbook.md, and docs/security.md at
+https://github.com/hbmartin/github-action-spm_version_updates/tree/main as
+references. Check action.yml at
+https://github.com/hbmartin/github-action-spm_version_updates/tree/v3 for
+the inputs supported by the released Action.
 
 First, inspect the existing CI workflows, Dangerfiles, Gemfiles, and Ruby
 versions. Note how each Danger run is triggered and whether it has secrets
@@ -176,34 +178,41 @@ questions before editing, using the paths and defaults you discovered.
 4. How should results be reported? Ask whether to run on pull requests,
    manually, or on a schedule. If scheduled, ask when it should run and in
    which time zone. Ask whether I want fork checks, PR comments or
-   summaries, a tracking issue for non-PR runs, a failure threshold, or
-   warnings instead of failures for missing lockfiles.
+   summaries, a tracking issue for non-PR runs, or a failure threshold.
+   For manifest and lockfile-only checks, also ask whether missing lockfiles
+   should produce warnings instead of failing the run.
 5. Do you want automated PRs that bump dependencies? Default to reporting
    only. For Swift manifests, ask which manifests to include, whether to
    refresh pins within constraints or also raise supported manifest
-   requirements, and when the workflow should run. Explain that requirement
-   rewrites stay within the current major version. For Xcode-only and
-   lockfile-only setups, explain that the documented bump workflows require
-   Package.swift and proceed with reporting.
+   requirements, and when the workflow should run. Explain that updating
+   exact pins can cross major versions when check-when-exact and
+   apply-updates are enabled. For Xcode-only and lockfile-only setups,
+   explain that the documented bump workflow requires Package.swift and
+   proceed with reporting.
 
 Use my answers to make the changes.
 
-- Choose the integration in this order. If this checker is already
-  installed, update that integration in place instead of adding another.
-  Otherwise, reuse an active Ruby 3.3+ Danger setup when it supports the
-  source and my answers need only pull request warnings. Use GitHub Actions
-  for everything else, including schedules, manual runs, tracking issues,
-  fail-on, and allow-missing-resolved. If Danger keeps pull requests, run
-  the Action only on the other triggers.
+- Update an existing integration in place when it supports the source,
+  triggers, and reporting I requested. Otherwise, reuse an active Ruby 3.3+
+  Danger setup for warning-only pull request checks of Xcode projects or
+  Swift manifests. Use the Action for sources or behaviors Danger cannot
+  provide, including lockfile-only checks, fail-on, allow-missing-resolved,
+  summaries without comments, schedules, manual runs, and tracking issues.
+  If those needs apply to PRs, move the affected checks to the Action.
 - For Danger, add danger-spm_version_updates to the Gemfile Danger uses,
   refresh its lockfile if tracked, and update the active Dangerfile. Use
   spm_version_updates.check_for_updates(project_path) for Xcode or
   spm_version_updates.check_manifests(manifest_paths, resolved_paths) for
   Swift manifests. Omit resolved_paths when the lockfiles are adjacent.
-  Keep Danger's existing triggers and reporting. If Danger runs on fork
-  pull requests or has git credentials, set spm_version_updates.allow_hosts
-  to the dependency hosts (danger-spm_version_updates 3.1.0+) and tell me
-  which credentials remain on those runs.
+  Verify that privileged Danger runs use a trusted working directory,
+  Gemfile, lockfile, Dangerfile, and Ruby imports or plugins. Read fork
+  manifests and lockfiles from a separate checkout as data, and keep Git
+  credentials out of the fork check. Configure spm_version_updates.allow_hosts
+  in the trusted Dangerfile when checking untrusted dependencies. Use the
+  compatible Gemfile constraint from docs/security.md and update the lockfile.
+  If a compatible version is unavailable or Danger runs fork-provided Ruby,
+  use the read-only Action job for fork checks. Tell me which credentials
+  remain on trusted runs.
 - For Actions, use hbmartin/github-action-spm_version_updates@v3. Choose
   xcode-project-path, package-manifest-paths, or package-resolved-paths
   alone as the source mode for each invocation. In manifest mode, set
@@ -214,31 +223,33 @@ Use my answers to make the changes.
   jobs that publish them. Use open-tracking-issue and fail-on only when
   requested. Across the whole repository, let only one invocation use
   open-tracking-issue and only one comment on a given pull request; set
-  comment: false on the rest. Within a job, set setup-ruby: false only after
-  an earlier invocation with the same source mode or xcode-project-path, and
-  use a separate job when other steps need a different Ruby.
+  comment: false on the rest. Within a job, manifest and lockfile-only modes
+  can reuse Ruby setup from each other or Xcode mode. Enable setup-ruby for
+  the first Xcode invocation to install its parser gems. Use a separate job
+  when other steps need a different Ruby.
 - For fork checks, follow the read-only fork recipe in docs/cookbook.md: a
   pull_request job limited to fork pull requests with read-only
   permissions, persist-credentials: false, comment: false, and an
   allow-hosts list of the dependency hosts, next to a same-repository job
-  that comments. Keep private dependency credentials on trusted runs and
-  list private dependencies in ignore-repos on the fork job. Use
-  pull_request_target only if I want comments on fork pull requests, and
-  then follow docs/security.md.
+  that comments. Keep private dependency credentials on trusted runs, set
+  cache-version-tags: false on trusted jobs that look up private tags, and
+  list private dependencies in ignore-repos on the fork job. For private
+  repos, verify that fork workflows receive neither write tokens nor
+  secrets. If I want comments on fork PRs, follow the separate trusted
+  publisher pattern linked from docs/security.md.
 - If I opt in to bump PRs, add a separate Actions workflow even when Danger
   handles reporting. Restrict manual dispatch and any requested schedule to
   the default branch, and check out that branch. Use the project's Swift
-  toolchain and follow the cookbook to select in-constraint pin updates from
-  updates-json. Use apply-updates for any requested requirement rewrites;
-  it raises in-range requirements and exact pins only, so new major
-  versions still need a manual edit. Refresh affected lockfiles with the
-  project's resolver. Use a PR creation step with contents: write and
-  pull-requests: write on this job to open or update one PR from a stable
-  bot branch when dependency files change. PRs opened with the default
-  GITHUB_TOKEN don't trigger CI, so ask whether to pass a GitHub App or
-  personal access token secret (name only) to that step; otherwise tell me
-  CI won't run on bump PRs. Check whether repository policy allows
-  workflow-created PRs.
+  toolchain and follow the cookbook to refresh lockfiles for in-constraint
+  updates and branch updates from updates-json. If I request manifest
+  rewrites, enable apply-updates and include successfully rewritten exact
+  pins from applied-updates-json in the resolver step. Above-maximum and
+  revision changes need manual manifest edits. Wait for the resolver to
+  succeed before opening or updating a PR from a stable bot branch. With
+  the default GITHUB_TOKEN, check that repository policy allows automated
+  PR creation and explain how to approve the PR's CI runs. If I want CI to
+  start without approval, ask for the names of the GitHub App or personal
+  access token credentials to use in the PR creation step.
 
 Check that the selected paths are available in CI. Validate the Dangerfile
 and bundle or lint the workflow YAML with actionlint if available. Keep the
@@ -266,9 +277,9 @@ Running on pull requests **from forks** needs extra care — see [Security](#sec
 
 ## Security
 
-This action reads dependency URLs from your manifests and contacts each one with `git ls-remote`. On your own branches that's routine, but pull requests from forks can rewrite those URLs, so treat fork runs as untrusted: check out the PR head with `persist-credentials: false`, keep extra secrets out of the job, and restrict version lookups to known hosts with `allow-hosts`. Transports are limited to `https`, `ssh`, and `git`; `file`, `ext`, and remote helpers are blocked.
+This action reads dependency URLs from your manifests and uses `git ls-remote` for version lookups. Fork PRs can change those URLs. Run fork checks on read-only `pull_request` jobs with `persist-credentials: false` and `comment: false`. Set `allow-hosts` to validate declared hostnames before Git runs. The allowed transports are `https`, `ssh`, and `git`.
 
-See the [security guide](docs/security.md) for the full threat model, the `allow-hosts` matching semantics, a read-only fork-PR check, a hardened `pull_request_target` example, and the Danger plugin's `allow_hosts` setting.
+See the [security guide](docs/security.md) for the full threat model, the read-only fork workflow, the separate comment publisher pattern, and the Danger plugin's `allow_hosts` setting.
 
 ## Source modes
 
@@ -338,7 +349,7 @@ Exactly one source mode is required (see [Source modes](#source-modes)); every o
 | `repo-rules-path` | Path to a YAML file with per-repository semantic update suppression rules |  |
 | `allow-hosts` | Comma-separated git remote hostnames allowed for version lookups. Empty allows any host for allowed git protocols. |  |
 | `version-lookup-workers` | Maximum concurrent git tag lookups. Must be a positive integer. | `4` |
-| `allow-missing-resolved` | When true, missing Package.resolved files are reported as warnings instead of failing the run. | `false` |
+| `allow-missing-resolved` | When true in manifest or resolved-only mode, missing Package.resolved files are reported as warnings instead of failing the run. | `false` |
 | `apply-updates` | Rewrite supported Package.swift version requirements in the workspace. Requires package-manifest-paths; other modes fail with a configuration error. Pair with a pull-request creation step. | `false` |
 | `enrich-release-notes` | Fetch GitHub release notes for updated packages and include them in PR comments or tracking issues. | `true` |
 | `fail-on` | Fail when updates are found: true/any for any update, major/minor/patch for semantic updates at or above that severity, or empty/false/none to never fail. |  |
@@ -499,31 +510,9 @@ The `Source` column is filled in Swift manifest mode, where it tells you which m
 
 ## Applying updates automatically
 
-`apply-updates: true` rewrites supported `Package.swift` version requirements in the checked-out workspace. It does not open a pull request itself; pair it with a normal PR creation action:
+`apply-updates: true` rewrites supported `Package.swift` version requirements in the checked-out workspace. It handles in-constraint version updates and can rewrite exact pins across major versions when `check-when-exact` is enabled. Apply mode skips above-maximum, branch, and revision records and lists them in the step summary. Swift can refresh branch pins directly. Above-maximum and revision changes need a manifest edit.
 
-```yaml
-permissions:
-  contents: write
-  pull-requests: write
-
-steps:
-  - uses: actions/checkout@v4
-  - id: spm
-    uses: hbmartin/github-action-spm_version_updates@v3
-    with:
-      package-manifest-paths: Package.swift
-      apply-updates: 'true'
-      fail-on: ''
-  - uses: peter-evans/create-pull-request@v7
-    with:
-      branch: spm-version-updates
-      title: Update Swift package requirements
-      commit-message: Update Swift package requirements
-```
-
-Apply mode rewrites in-range requirements and exact pins only. Updates above the declared constraint (new major versions), branch pins, and revision pins are skipped and listed as skipped in the step summary; they still need a manual manifest edit.
-
-PRs opened with the default `GITHUB_TOKEN` don't start other workflows, so CI won't run on them and required checks never report. Pass a GitHub App token or personal access token to the PR step as `token:` if the PR needs CI, and enable *Allow GitHub Actions to create and approve pull requests* in the repository's Actions settings. See the [cookbook](docs/cookbook.md#opening-an-automatic-bump-pr).
+Use the [automatic bump PR recipe](docs/cookbook.md#opening-an-automatic-bump-pr) to refresh lockfiles after rewrites and open or update the PR after resolution succeeds. With the default `GITHUB_TOKEN`, matching PR CI runs wait for approval from a repository writer. The recipe also explains how to use an App or personal access token to start CI automatically.
 
 Apply mode requires `package-manifest-paths`. Xcode project files are not rewritten, and Package.resolved-only mode has no manifest requirement to edit, so setting `apply-updates: true` with `xcode-project-path` or in Package.resolved-only mode fails the run with a configuration error before any checks run. In manifest mode, every eligible manifest is attempted, and any failed rewrite fails the run: the action writes outputs and the step summary for the rewrites that succeeded, emits an error annotation for each failed manifest, and exits non-zero so the failure and any partial workspace diff are visible.
 
@@ -570,7 +559,6 @@ spm_version_updates.report_above_maximum = false
 spm_version_updates.report_pre_releases = false
 spm_version_updates.ignore_repos = ["https://github.com/pointfreeco/swift-snapshot-testing"]
 spm_version_updates.repo_rules_path = ".github/spm-version-rules.yml"
-spm_version_updates.allow_hosts = ["github.com"]
 spm_version_updates.check_for_updates("MyApp.xcodeproj")
 ```
 
@@ -580,9 +568,9 @@ Or, for SwiftPM-first repos, check `Package.swift` manifests directly:
 spm_version_updates.check_manifests(["Modules/Package.swift", "BuildTools/Package.swift"])
 ```
 
-`check_manifests` accepts a single path or a list, and an optional second argument with explicit `Package.resolved` paths (by default a `Package.resolved` next to each manifest is used). Each available update is reported as a Danger `warn` that includes Compare/Releases links for supported hosts, the originating manifest, and a ready-to-run `swift package update` command in manifest mode. The configurable accessors mirror the action inputs of the same name: `check_when_exact`, `check_branches`, `check_revisions`, `report_above_maximum`, `report_pre_releases`, `ignore_repos`, `repo_rules_path`, and `allow_hosts`.
+`check_manifests` accepts a single path or a list, and an optional second argument with explicit `Package.resolved` paths (by default a `Package.resolved` next to each manifest is used). Each available update is reported as a Danger `warn` that includes Compare/Releases links for supported hosts, the originating manifest, and a ready-to-run `swift package update` command in manifest mode. The configurable accessors mirror the action inputs of the same name: `check_when_exact`, `check_branches`, `check_revisions`, `report_above_maximum`, `report_pre_releases`, `ignore_repos`, and `repo_rules_path`.
 
-Set `allow_hosts` whenever Danger checks untrusted pull requests, such as fork PRs run with `pull_request_target` or with a token secret. It matches hosts the same way as the action's `allow-hosts` input, and a dependency on any other host raises and fails the Danger run before git contacts it. See the [security guide](docs/security.md#danger-plugin-on-untrusted-pull-requests).
+For `allow_hosts`, use `danger-spm_version_updates` **3.1.0 or newer**. The [security guide](docs/security.md#danger-plugin-on-untrusted-pull-requests) shows the compatible Gemfile constraint, Dangerfile setting, and trusted configuration required for a privileged job that reads fork manifests.
 
 ## Limitations
 
