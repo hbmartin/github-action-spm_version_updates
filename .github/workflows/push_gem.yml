@@ -87,6 +87,5 @@ jobs:
         with:
           working-directory: gems/danger-spm_version_updates
 
-      # The floating major tag (e.g. v1) is moved by move_major_tag.yml when
-      # the GitHub release is published, after verifying both gems are live
-      # on RubyGems at the release version.
+      # When the GitHub release is published, move_major_tag.yml verifies
+      # both gems are live on RubyGems before moving the floating major tag.
