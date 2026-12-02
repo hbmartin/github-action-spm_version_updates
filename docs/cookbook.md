@@ -35,6 +35,10 @@ jobs:
 The issue number and URL are available as the `tracking-issue-number` and
 `tracking-issue-url` outputs.
 
+If this job looks up private dependencies and the repository accepts fork
+pull requests, set `cache-version-tags: false`. Fork workflows can restore
+caches saved on the default branch. See the [security guide](security.md#hardened-fork-pr-workflow).
+
 ## Checking pull requests from forks
 
 Use `pull_request` for fork checks. This workflow gives the fork job a
@@ -78,9 +82,10 @@ jobs:
 ```
 
 Set `allow-hosts` to the expected dependency hosts and list private
-dependencies in `ignore-repos` on the fork job. Set `cache-version-tags: false`
-on trusted jobs that look up private dependencies so they keep private tags
-out of caches that fork workflows can read. See the [security guide](security.md#hardened-fork-pr-workflow).
+dependencies in `ignore-repos` on the fork job. Fork workflows can restore
+caches saved by scheduled, manual, and push runs, even without this fork job.
+Set `cache-version-tags: false` on those runs when they look up private
+dependencies. See the [security guide](security.md#hardened-fork-pr-workflow).
 
 ### Commenting on fork PRs
 
@@ -138,6 +143,11 @@ lockfiles for in-constraint version updates, branch updates, and any exact
 pins successfully rewritten by apply mode. A failed check or resolver step
 stops the job before PR creation.
 
+The resolver refreshes the `Package.resolved` next to each manifest. If
+`package-resolved-paths` points the check at lockfiles elsewhere, such as an
+Xcode workspace's, this recipe doesn't update them and the same updates keep
+being reported.
+
 ```yaml
 name: SPM auto-bump
 on:
@@ -151,19 +161,19 @@ permissions:
 
 jobs:
   bump:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    # Scheduled runs always use the default branch; limit manual runs to it.
+    if: github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
 
       - id: spm
         uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
-          # apply-updates: true    # also rewrite supported requirements
-          # check-when-exact: true # include exact pins, which can cross majors
+          # apply-updates: true       # also rewrite supported requirements
+          # check-when-exact: true    # include exact pins, which can cross majors
+          # cache-version-tags: false # private deps in a repo that accepts fork PRs
 
       - name: Refresh Swift package lockfiles
         shell: bash

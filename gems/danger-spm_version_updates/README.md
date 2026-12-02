@@ -48,7 +48,7 @@ command in manifest mode.
 
 The configurable accessors are: `check_when_exact`, `check_branches`,
 `check_revisions`, `report_above_maximum`, `report_pre_releases`,
-`ignore_repos`, and `repo_rules_path`.
+`ignore_repos`, `repo_rules_path`, and `allow_hosts` (3.1.0+).
 
 ### Checking untrusted dependency URLs
 
