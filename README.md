@@ -200,8 +200,9 @@ Use my answers to make the changes.
   provide, including lockfile-only checks, fail-on, allow-missing-resolved,
   summaries without comments, schedules, manual runs, and tracking issues.
   If those needs apply to PRs, move the affected checks to the Action.
-  When Danger keeps pull request checks, run the Action only on the other
-  triggers.
+  Decide which integration handles each source on same-repository and
+  fork pull requests separately. When Danger handles a source for a PR
+  type, skip the duplicate Action check for that source and PR type.
 - For Danger, add danger-spm_version_updates to the Gemfile Danger uses,
   refresh its lockfile if tracked, and update the active Dangerfile. Use
   spm_version_updates.check_for_updates(project_path) for Xcode or
@@ -220,9 +221,9 @@ Use my answers to make the changes.
   xcode-project-path, package-manifest-paths, or package-resolved-paths
   alone as the source mode for each invocation. In manifest mode, set
   package-resolved-paths to override the adjacent lockfiles. Use
-  ubuntu-latest for reporting and default to same-repository pull requests
-  (unless Danger checks them) and manual runs. Use contents: read for
-  checkout. Grant pull-requests: write for PR comments and issues: write
+  ubuntu-latest for reporting. Default to manual runs and same-repository
+  pull requests, using the coverage assigned above. Use contents: read
+  for checkout. Grant pull-requests: write for PR comments and issues: write
   for tracking issues only to the jobs that publish them. Use
   open-tracking-issue and fail-on only when requested. Across the whole
   repository, let only one invocation use open-tracking-issue and only one
@@ -230,22 +231,24 @@ Use my answers to make the changes.
   job, manifest and lockfile-only modes can reuse Ruby setup from each other
   or Xcode mode. Enable setup-ruby for the first Xcode invocation to
   install its parser gems. Use a separate job when other steps need a
-  different Ruby. If the repository accepts fork pull requests, set
-  cache-version-tags: false on any job that looks up private dependencies
-  on schedules, manual runs, or pushes, because fork workflows can restore
-  those caches.
-- For fork checks, follow the read-only fork recipe in docs/cookbook.md: a
-  pull_request job limited to fork pull requests with read-only
-  permissions, persist-credentials: false, comment: false, and an
-  allow-hosts list of the dependency hosts, next to a same-repository job
-  that comments. Keep private dependency credentials on trusted runs and
-  list private dependencies in ignore-repos on the fork job. For private
-  repos, verify that fork workflows receive neither write tokens nor
-  secrets. If I want comments on fork PRs, follow the separate trusted
-  publisher pattern linked from docs/security.md.
+  different Ruby. Set cache-version-tags: false whenever an Action
+  invocation that looks up private dependencies can save a cache that
+  fork workflows can restore. Check the default branch and fork PR base
+  branches across all workflow triggers. When updating existing workflows,
+  identify shared tag caches that may contain private tags and tell me to
+  delete them.
+- For fork checks, use the read-only pull_request job in docs/cookbook.md
+  with persist-credentials: false, comment: false, and an allow-hosts list
+  of the dependency hosts. Use that job on its own if Danger covers all
+  same-repository PR checks. Include the same-repository Action job for any
+  checks assigned to it. Keep private dependency credentials on trusted
+  runs and list private dependencies in ignore-repos on the fork job.
+  For private repos, verify that fork workflows receive neither write
+  tokens nor secrets. If I want comments on fork PRs, follow the separate
+  trusted publisher pattern linked from docs/security.md.
 - If I opt in to bump PRs, add a separate Actions workflow even when Danger
-  handles reporting. Copy the cookbook's job condition, which limits manual
-  dispatch to the default branch. Use the project's Swift toolchain and
+  handles reporting. Copy the cookbook's manual ref check and explicit
+  default-branch checkout together. Use the project's Swift toolchain and
   follow the cookbook to refresh lockfiles for in-constraint updates and
   branch updates from updates-json. If I request manifest rewrites, enable
   apply-updates and include successfully rewritten exact pins from
