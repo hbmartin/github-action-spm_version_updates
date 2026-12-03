@@ -231,12 +231,12 @@ Use my answers to make the changes.
   job, manifest and lockfile-only modes can reuse Ruby setup from each other
   or Xcode mode. Enable setup-ruby for the first Xcode invocation to
   install its parser gems. Use a separate job when other steps need a
-  different Ruby. Set cache-version-tags: false whenever an Action
-  invocation that looks up private dependencies can save a cache that
-  fork workflows can restore. Check the default branch and fork PR base
-  branches across all workflow triggers. When updating existing workflows,
-  identify shared tag caches that may contain private tags and tell me to
-  delete them.
+  different Ruby. Set cache-version-tags: false on every Action invocation
+  that looks up private dependencies, unless its job runs on pull_request.
+  Fork PRs can target any branch and can add workflows that restore branch
+  caches. When updating existing workflows, tell me to delete every Actions
+  cache whose key starts with spm-version-updates-tags- after the change
+  merges.
 - For fork checks, use the read-only pull_request job in docs/cookbook.md
   with persist-credentials: false, comment: false, and an allow-hosts list
   of the dependency hosts. Use that job on its own if Danger covers all

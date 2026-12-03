@@ -35,17 +35,16 @@ jobs:
 The issue number and URL are available as the `tracking-issue-number` and
 `tracking-issue-url` outputs.
 
-If this job looks up private dependencies and can save a cache that fork
-workflows can restore, set `cache-version-tags: false`. Follow the
-[fork cache guidance](#checking-pull-requests-from-forks) when updating an
-existing workflow.
+If this job looks up private dependencies, set `cache-version-tags: false`.
+See the [fork cache guidance](#checking-pull-requests-from-forks).
 
 ## Checking pull requests from forks
 
 Use `pull_request` for fork checks. This workflow gives the fork job a
 read-only token and sends its results to the step summary and annotations.
 The same-repository job has its own permissions for posting PR comments.
-Use the fork job on its own when Danger covers all same-repository PR checks.
+Use only the fork job when Danger covers same-repository PRs and the Action
+covers fork PRs.
 For private repositories, keep the options that send write tokens and
 secrets to fork workflows disabled.
 
@@ -86,12 +85,24 @@ jobs:
 Set `allow-hosts` to the expected dependency hosts and list private
 dependencies in `ignore-repos` on the fork job.
 
-Fork workflows can restore caches saved on the default branch or on the
-PR's base branch, including caches saved by another workflow. Set
-`cache-version-tags: false` whenever an invocation checks private
-dependencies and can save a cache that a fork workflow can restore. Apply
-this rule across all triggers and delete existing shared tag caches that may
-contain private tags. See the [security guide](security.md#hardened-fork-pr-workflow).
+Fork PR workflows can restore caches saved on the default branch and on the
+PR's base branch, and a fork can target any branch. This holds even without
+a fork job, because a fork PR can add its own workflow. Set
+`cache-version-tags: false` on every invocation that looks up private
+dependencies, unless its job runs on `pull_request`. Caches saved by
+`pull_request` runs belong to that PR's merge ref, which other PRs can't
+restore.
+
+Each run restores the newest tag cache and saves all of it again, so private
+tags spread into caches from jobs that check only public dependencies. After
+the workflow change merges, delete every tag cache:
+
+```sh
+gh cache list --key spm-version-updates-tags- --limit 1000 --json id --jq '.[].id' |
+  xargs -n1 gh cache delete
+```
+
+See the [security guide](security.md#hardened-fork-pr-workflow).
 
 ### Commenting on fork PRs
 
@@ -152,10 +163,11 @@ lockfiles for in-constraint version updates, branch updates, and any exact
 pins successfully rewritten by apply mode. A failed check or resolver step
 stops the job before PR creation.
 
-The resolver refreshes the `Package.resolved` next to each manifest. If
-`package-resolved-paths` points the check at lockfiles elsewhere, such as an
-Xcode workspace's, this recipe doesn't update them and the same updates keep
-being reported.
+The resolver refreshes the `Package.resolved` next to each manifest. Don't use
+this recipe when `package-resolved-paths` points the check at lockfiles
+elsewhere, such as an Xcode workspace's. The resolver would create or change
+an unused `Package.resolved` next to the manifest, and the PR would commit it
+on every run. The checked lockfiles would keep reporting the same updates.
 
 For private dependencies, follow the
 [fork cache guidance](#checking-pull-requests-from-forks).
@@ -181,7 +193,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'schedule' && github.ref || format('refs/heads/{0}', github.event.repository.default_branch) }}
+          ref: ${{ github.ref }}
 
       - id: spm
         uses: hbmartin/github-action-spm_version_updates@v3
@@ -189,7 +201,7 @@ jobs:
           package-manifest-paths: Modules/Package.swift
           # apply-updates: true       # also rewrite supported requirements
           # check-when-exact: true    # include exact pins, which can cross majors
-          # cache-version-tags: false # private deps when forks can restore the cache
+          # cache-version-tags: false # when checking private dependencies
 
       - name: Refresh Swift package lockfiles
         shell: bash
