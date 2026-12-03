@@ -80,10 +80,12 @@ In private repositories, verify that the settings for sending write tokens
 and secrets to fork workflows are disabled. See [GitHub's private-fork settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#enabling-workflows-for-forks-of-private-repositories).
 
 List private dependencies in `ignore-repos` on the fork job so it skips them
-before checking the hostname or looking up tags. On trusted runs that check
-private dependencies, set `cache-version-tags: false` and clear any existing
-shared caches that hold private tags. Fork workflows can restore caches from
-the base branch. See [GitHub's cache access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache).
+before checking the hostname or looking up tags. On every run that checks
+private dependencies, set `cache-version-tags: false` unless the job runs on
+`pull_request`. Then delete existing tag caches as the
+[cookbook](cookbook.md#checking-pull-requests-from-forks) describes. Fork PR
+workflows, including ones a fork adds, can restore caches from the default
+branch and from the PR's base branch. See [GitHub's cache access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache).
 
 ### Commenting on fork PRs
 
