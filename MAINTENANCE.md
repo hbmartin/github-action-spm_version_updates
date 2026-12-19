@@ -196,134 +196,74 @@ This action follows semantic versioning:
 This code line requires release version `3.0.0` or later. Cut any v2 maintenance
 release from a branch that preserves v2 compatibility.
 
-### Pre-Release Checklist
+### Prepare and review
 
-Replace `X.Y.Z` with the intended release version. Keep these variables in
-the same shell for the release commands below.
+Use Python 3.9+, Git, the GitHub CLI and the development bundle. Replace
+`X.Y.Z` and `PR_NUMBER` below. Keep both trusted publishers registered for
+this repository and `push_gem.yml` on RubyGems. Follow the procedure from the
+matching maintenance line when fixing an older major.
 
-```bash
-release_version=X.Y.Z
-release_tag="v${release_version}"
-release_branch="release/${release_tag}"
-major_tag="v${release_version%%.*}"
-```
+Before merging the v4 cutover, create `maintenance/v3` from the last green
+v3-compatible commit containing these release workflows. Protect that branch
+and use it as the base for all subsequent v3 fixes. After the cutover, use
+`maintenance/v3` for v3 and `main` for current releases. Run the commands
+below from a checkout of the corresponding line.
 
-1. **Update documentation and commit it first**:
-   - Update any version strings in documentation
-   - Update README examples to use the new version
+1. Start a clean release branch from the selected base. Review the changelog,
+   migration notes, consumer references and any version-specific examples.
+   Commit those changes before preparation.
+2. Run `bundle exec rake 'release:prepare[X.Y.Z]'`. This builds the gems
+   and installs the frozen Action bundle in a temporary clone. It commits
+   the version and tracked locks locally. A failed refresh leaves the source
+   checkout intact. Fix the failure and rerun.
+3. Push just the branch with `git push --no-follow-tags -u origin HEAD` and
+   open a release PR against that same base. Inspect lockfile changes and run CI.
+   Review fixes belong on that branch. Merge commits and squash merges both
+   work.
 
-   Commit these before bumping so the working tree is clean and the release
-   tag includes the documentation changes.
+### Tag and publish
 
-2. **Bump the version with the rake task** (do not edit version files by hand):
+1. After merging, wait for the CI and E2E **push** runs on the merged SHA.
+   From the same repository with `origin` pointing at the upstream repo run
+   `bundle exec rake 'release:tag[X.Y.Z,PR_NUMBER]'`. It checks the PR,
+   ancestry, version, locks, checks and remote tags. A successful push of
+   `vX.Y.Z` starts `push_gem.yml`. A repeat at the same SHA does nothing.
+   Stop on conflicting tags. Never move a published exact tag.
+2. Each gem gets a fresh runner and trusted credentials. Core publishes first.
+   Wait for the registry to confirm it before the plugin publishes. For a
+   timeout or partial publication, use **Re-run failed jobs** on Push Gem.
+   The registry check skips live versions and stops on inconsistent state.
+   Investigate a plugin without its core before proceeding.
+3. Once **both** versions are available, review the [Marketplace
+   release](#github-marketplace), select the exact tag and publish a stable
+   GitHub release. Mark the current line as latest. For v3 maintenance after
+   v4 ships, clear **Set as the latest release** to keep Pages on v4.
+   Only the latest release builds Pages. Both lines advance their floating tag.
+   Promotion verifies the GitHub release, exact SHA, release line and registry.
+   A lease protects the floating ref during concurrent runs. To recover a
+   missed event, run `gh workflow run move_major_tag.yml --ref main -f tag=vX.Y.Z`.
+   This loads the promotion tool from the default branch and verifies the
+   separate tagged checkout, including historical v3 releases and the original
+   v2.0.0 commit. Stale versions cannot replace newer ones.
+4. Verify `git ls-remote --refs origin refs/tags/vX refs/tags/vX.Y.Z` shows
+   the same SHA. Check the Marketplace listing, open Pages and run
+   `gh workflow run e2e.yml --ref vX` for the released Action.
 
-   ```bash
-   bundle exec rake "bump[$release_version]"
-   ```
+Run `python3 spec/support/release_fixture.py` for an offline rehearsal. It
+uses temporary local remotes and simulated GitHub and RubyGems responses.
 
-   This single command keeps everything that must stay in lockstep in sync:
-   - rewrites `SpmVersionUpdates::VERSION` in
-     `gems/spm_version_updates/lib/spm_version_updates/version.rb` (both gems
-     release from this single constant; the pushed tag must match it)
-   - regenerates every `Gemfile.lock` that embeds the path-gem version,
-     including `action/Gemfile.lock` (the frozen install on runners records the
-     path gem's version, so a stale action lockfile breaks every action run)
-   - commits the bump and creates `$release_tag` locally
+### Documentation corrections
 
-   It refuses to run on a dirty working tree, with a malformed version, or
-   with a version that is not greater than the current one. It does **not**
-   push anything — pushing the tag is the explicit release trigger (see below).
-
-3. **Test thoroughly**:
-   - Run full test suite: `bundle exec rspec`
-   - Test the composite action in GitHub Actions
-   - Test with real Xcode projects
-   - Test in actual GitHub Actions environment
-
-### Creating a Release
-
-1. **Prepare the release branch**:
-
-   ```bash
-   # Ensure you're on main branch
-   git checkout main
-   git pull origin main
-   
-   # Create release branch
-   git checkout -b "$release_branch"
-   ```
-
-2. **Run the pre-release checklist above**. Commit any documentation updates,
-   then run the bump task to create the bump commit and `$release_tag` locally.
-
-3. **Push the branch and create a Pull Request** for review — push the branch
-   only, not the tag:
-
-   ```bash
-   git push --no-follow-tags origin "refs/heads/$release_branch"
-   ```
-
-   If review feedback requires more commits on the release branch, run this
-   from the final release commit. The lookup must succeed and confirm that
-   the exact tag is absent from `origin` before the local tag can move.
-
-   ```bash
-   remote_tag=$(git ls-remote --refs origin "refs/tags/$release_tag") &&
-     test -z "$remote_tag" &&
-     git tag -f "$release_tag" HEAD
-   ```
-
-   Stop if this command fails. A published release tag must keep pointing at
-   its original commit.
-
-4. **After PR approval and merge**, push the tag the bump task created:
-
-   ```bash
-   git push --no-follow-tags origin "refs/tags/$release_tag"
-   ```
-
-   Merge the release PR with a merge commit (not a squash) — the tag points at
-   the final release commit, which must remain reachable from `main`.
-
-   Pushing the tag triggers `push_gem.yml`, which verifies the tag against the
-   version constant, then publishes `spm_version_updates` followed by
-   `danger-spm_version_updates` to RubyGems via trusted publishing. Both gems
-   need a trusted publisher registered on rubygems.org for this repository and
-   workflow (a *pending* publisher must be registered before the first release
-   of a new gem).
-
-5. **Publish the GitHub release** after both gem versions appear on RubyGems.
-   Use the [Marketplace release form](#github-marketplace) and select the
-   existing release tag. Set it as the latest release and include upgrade notes
-   for any breaking changes.
-
-   Publishing the release triggers `move_major_tag.yml`, which first verifies
-   that both gems are live on RubyGems at the release version and then moves
-   the floating major tag to the released commit. If gem publishing fails,
-   the workflow fails and the floating tag does not move —
-   fix the gem release, then retry via the workflow's `workflow_dispatch`
-   with the release tag (editing a published release does not re-fire the
-   event). Prereleases and non-`vX.Y.Z` tags do not move the floating tag.
-
-### Post-Release Tasks
-
-1. **Verify the floating major tag moved** (automated by `move_major_tag.yml`):
-
-   ```bash
-   # Both refs should point to the same commit.
-   git ls-remote --refs origin "refs/tags/$major_tag" "refs/tags/$release_tag"
-   ```
-
-2. **Verify marketplace listing**:
-   - Check the version and metadata on the [Marketplace listing](https://github.com/marketplace/actions/swift-package-version-updates).
-   - Check the GitHub Pages deployment from the release tag and open the published upgrade guide.
-
-3. **Test the released version** with the GitHub CLI. The E2E workflow checks
-   out the floating major tag and runs the action from that checkout.
-
-   ```bash
-   gh workflow run e2e.yml --ref "$major_tag"
-   ```
+Pages hosts one latest stable site. For a correction, branch from the latest
+published exact tag and review a documentation-only change to that branch.
+Run `bundle exec rake docs docs:check docs:tables:check docs:examples:check`.
+Dispatch `docs.yml` on the reviewed branch. Release code and lockfiles must
+match the latest tag. Use an updated branch name when the reviewed revision
+changes. For a released recipe, edit its YAML in `examples/` and regenerate
+the guide with `bundle exec rake docs:examples`. Commit both changes together.
+Keep preview recipes out of the correction branch. A failed build
+leaves the deployment intact. Retry the failed run at the same SHA. Verify the
+version on the landing page and all three documentation links.
 
 ## GitHub Marketplace
 

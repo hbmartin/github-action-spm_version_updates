@@ -24,50 +24,20 @@ jobs:
     env:
       RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
     steps:
+      - name: Load the promotion tool from the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: tooling
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: target
           ref: refs/tags/${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
 
-      - name: Verify gems are published on RubyGems
-        run: |
-          set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Release tag ${RELEASE_TAG} is not a stable vX.Y.Z release; nothing to verify."
-            exit 0
-          fi
-          version="${RELEASE_TAG#v}"
-          # Historical release tags can predate the guard.
-          if [[ -f .github/scripts/check_release_major.sh ]]; then
-            bash .github/scripts/check_release_major.sh "$version"
-          fi
-          for gem in spm_version_updates danger-spm_version_updates; do
-            found=""
-            for attempt in $(seq 1 10); do
-              if curl -fsSL "https://rubygems.org/api/v1/versions/${gem}.json" \
-                  | jq -e --arg v "$version" 'any(.[]; .number == $v)' >/dev/null; then
-                echo "${gem} ${version} is live on RubyGems."
-                found=1
-                break
-              fi
-              echo "Waiting for ${gem} ${version} on RubyGems (attempt ${attempt}/10)..."
-              sleep 30
-            done
-            if [ -z "$found" ]; then
-              echo "::error::${gem} ${version} is not on RubyGems; not moving the floating tag. Fix the gem release (push_gem.yml), then retry this workflow via workflow_dispatch with tag ${RELEASE_TAG}."
-              exit 1
-            fi
-          done
-
-      - name: Move floating major tag
-        run: |
-          set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Release tag ${RELEASE_TAG} is not a stable vX.Y.Z release; leaving the floating major tag alone."
-            exit 0
-          fi
-          # The checkout is pinned to the release tag, so HEAD is the tagged
-          # commit even in a shallow clone without local tag refs.
-          target="$(git rev-parse HEAD)"
-          major_tag="${RELEASE_TAG%%.*}"
-          git tag -f "$major_tag" "$target"
-          git push origin "$major_tag" --force
+      - name: Verify published release and advance the floating tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: target
+        run: python3 ../tooling/.github/scripts/release.py promote "$RELEASE_TAG"

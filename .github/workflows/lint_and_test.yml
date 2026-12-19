@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main, maintenance/v3]
   pull_request:
 
 permissions:
@@ -72,6 +72,8 @@ jobs:
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
         with:
           args: -color examples/basic.yml examples/xcode.yml examples/tracking.yml examples/pull-request.yml examples/danger.yml examples/bump-v3.yml examples/bump.yml
+      - name: Rehearse release gates in disposable repositories
+        run: python3 spec/support/release_fixture.py
       - name: Exercise resolver with fake Swift
         run: python3 spec/support/resolver_fixture.py
       - name: Validate action.yml schema

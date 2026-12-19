@@ -10,82 +10,61 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  push:
+  core:
     runs-on: ubuntu-latest
-
     permissions:
       contents: write
       id-token: write
-
+    env:
+      GEM_NAME: spm_version_updates
     steps:
-      # Set up
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4
         with:
-          ruby-version: ruby
-
-      - name: Verify release tag and major version
-        run: |
-          set -euo pipefail
-          version="$(ruby -e 'require "./gems/spm_version_updates/lib/spm_version_updates/version"; print SpmVersionUpdates::VERSION')"
-          if [ "$GITHUB_REF_NAME" != "v${version}" ]; then
-            echo "::error::Pushed tag ${GITHUB_REF_NAME} does not match gem version v${version} (gems/spm_version_updates/lib/spm_version_updates/version.rb)"
-            exit 1
-          fi
-          bash .github/scripts/check_release_major.sh "$version"
-
-      - name: Install core gem bundle
+          ruby-version: "3.4"
+      - name: Verify tag and determine registry state
+        id: registry
+        run: python3 .github/scripts/release.py pending "$GITHUB_REF_NAME" "$GEM_NAME" >> "$GITHUB_OUTPUT"
+      - name: Build isolated gem
         working-directory: gems/spm_version_updates
-        run: bundle install
-
-      - name: Install plugin gem bundle
-        working-directory: gems/danger-spm_version_updates
-        run: bundle install
-
-      # RubyGems forbids re-pushing an existing version, so a retry after a
-      # partial release (e.g. core published, plugin failed) must skip the
-      # gems that already made it.
-      - name: Determine which gems still need publishing
-        id: pending
         run: |
-          set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          for entry in "core:spm_version_updates" "plugin:danger-spm_version_updates"; do
-            key="${entry%%:*}"
-            gem="${entry#*:}"
-            # A brand-new gem 404s on the versions endpoint; treat as unpublished.
-            if (curl -fsSL "https://rubygems.org/api/v1/versions/${gem}.json" || echo "[]") \
-                | jq -e --arg v "$version" 'any(.[]; .number == $v)' >/dev/null; then
-              echo "${gem} ${version} is already on RubyGems; skipping its release."
-              echo "${key}=false" >> "$GITHUB_OUTPUT"
-            else
-              echo "${key}=true" >> "$GITHUB_OUTPUT"
-            fi
-          done
-
-      # Release the core gem first and wait for it to propagate, so the plugin
-      # gem's runtime dependency on it is resolvable as soon as it publishes.
-      - name: Release spm_version_updates
-        if: ${{ steps.pending.outputs.core == 'true' }}
-        uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
+          bundle install
+          bundle exec rake build
+      - name: Publish missing version
+        if: steps.registry.outputs.publish == 'true'
+        uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e
         with:
           working-directory: gems/spm_version_updates
           await-release: true
+      - name: Confirm version is available
+        run: python3 .github/scripts/release.py confirm "$GITHUB_REF_NAME" "$GEM_NAME"
 
-      # Each release-gem invocation exchanges its own OIDC token, and
-      # configure-rubygems-credentials refuses to overwrite an existing
-      # ~/.gem/credentials key, so the first invocation's credentials must be
-      # cleared before the second one runs.
-      - name: Reset RubyGems credentials between releases
-        if: ${{ steps.pending.outputs.plugin == 'true' }}
-        run: rm -f ~/.gem/credentials
-
-      - name: Release danger-spm_version_updates
-        if: ${{ steps.pending.outputs.plugin == 'true' }}
-        uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
+  plugin:
+    needs: core
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      GEM_NAME: danger-spm_version_updates
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4
+        with:
+          ruby-version: "3.4"
+      - name: Verify tag and determine registry state
+        id: registry
+        run: python3 .github/scripts/release.py pending "$GITHUB_REF_NAME" "$GEM_NAME" >> "$GITHUB_OUTPUT"
+      - name: Build isolated gem
+        working-directory: gems/danger-spm_version_updates
+        run: |
+          bundle install
+          bundle exec rake build
+      - name: Publish missing version
+        if: steps.registry.outputs.publish == 'true'
+        uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e
         with:
           working-directory: gems/danger-spm_version_updates
-
-      # When the GitHub release is published, move_major_tag.yml verifies
-      # both gems are live on RubyGems before moving the floating major tag.
+          await-release: true
+      - name: Confirm version is available
+        run: python3 .github/scripts/release.py confirm "$GITHUB_REF_NAME" "$GEM_NAME"
