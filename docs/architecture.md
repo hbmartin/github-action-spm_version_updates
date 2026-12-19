@@ -31,7 +31,10 @@ Key components:
 
 | Component | Responsibility |
 | --- | --- |
-| `SpmChecker` | Orchestrates a check run: reads packages, applies rules, fetches tags, classifies updates. |
+| `SpmChecker` | Snapshots settings into `CheckRequest`, runs `Analysis`, then projects `CheckResult` into the public updates and parse warnings. |
+| `SourceReader` / `PinInventory` | Load documents and associate pins with sources, retaining lockfile provenance. |
+| `RemoteSnapshot` | Deduplicate eligible tag and branch requests per run after host validation. |
+| `Evaluator` / `Finding` | Compare each pinned dependency against its remote facts and apply repository policy without I/O. |
 | `ManifestParser` | Parses `.package(...)` declarations from `Package.swift` manifests. |
 | `XcodeParser` / `XcodeProjectPackageReader` | Reads `XCRemoteSwiftPackageReference` dependencies from an `.xcodeproj` (loads `xcodeproj` lazily; it is optional). |
 | `PackageResolved` | Reads pinned versions from `Package.resolved` (v1 and v2 formats). |

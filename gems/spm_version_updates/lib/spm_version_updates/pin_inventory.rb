@@ -19,6 +19,10 @@ module SpmVersionUpdates
       GitOperations.trim_repo_url(url)
     end
 
+    def pair
+      [key, { "repository_url" => url, "requirement" => requirement }]
+    end
+
     def requirement
       version ? { "kind" => "resolvedPin", "version" => version } : { "kind" => "revision", "revision" => revision }
     end

@@ -172,9 +172,8 @@ RSpec.describe SpmChecker, "#check_for_updates" do
 
   it "warns when Package.resolved has pins but the Xcode project has no remote package references", :aggregate_failures do
     allow(XcodeParser).to receive(:get_packages).with("App.xcodeproj").and_return({})
-    allow(XcodeParser).to receive(:get_resolved_versions)
-      .with("App.xcodeproj")
-      .and_return("github.com/acme/Package" => "1.2.3")
+    allow(XcodeParser).to receive(:resolved_paths).with("App.xcodeproj")
+      .and_return([File.expand_path("../support/manifests/Modules/Package.resolved", __dir__)])
 
     expect {
       expect(check_for_update_messages("App.xcodeproj")).to eq([])
