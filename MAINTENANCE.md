@@ -2,6 +2,10 @@
 
 This document provides instructions for maintaining, developing, and releasing the Swift Package Version Updates GitHub Action.
 
+See the [refactor implementation plan](docs/refactor-plan.md) for proposed
+changes to the checker, workflow examples and release process. Each planned
+work item lists its dependencies and acceptance criteria.
+
 ## Development Setup
 
 ### Prerequisites
