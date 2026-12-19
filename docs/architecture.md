@@ -179,13 +179,12 @@ available on the payload when the sink wants to render more than plain messages
 
 ## Release flow
 
-`rake 'bump[X.Y.Z]'` performs the version bump: it rewrites the single
-`VERSION` constant (`gems/spm_version_updates/lib/spm_version_updates/version.rb`),
-regenerates every `Gemfile.lock` that embeds the path-gem version, commits, and
-creates the `vX.Y.Z` tag locally. Pushing that tag starts the release.
-
-A `v*.*.*` tag triggers `push_gem.yml`, which releases the core gem first
-(waiting for it to propagate so the plugin gem's dependency resolves), then the
-Danger plugin gem. The floating major tag (e.g. `v1`) is moved only after both
-gems are live on RubyGems. The same tag also triggers `docs.yml`, which
-publishes per-layer API documentation to GitHub Pages.
+`release:prepare` builds and commits the version and locks on a review branch.
+After merge, `release:tag` checks the resulting commit and CI before pushing
+the exact tag. This triggers isolated core and plugin publication jobs, each
+of which verifies registry state on retry. Maintainers publish the reviewed
+Marketplace release after both gems are available. The published event
+triggers verified floating-tag promotion and a separate Pages build.
+`move_major_tag.yml` also accepts a manual retry for a stable published tag.
+Documentation-only corrections use `docs.yml` on a reviewed branch from the
+latest release. See the [release procedure](../MAINTENANCE.md#release-process).

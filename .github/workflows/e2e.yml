@@ -10,13 +10,15 @@ name: E2E
 # path; xcode-mode runs with comment: 'false' so the two jobs never race on the
 # single sticky PR comment.
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 jobs:
   local-resolver:
     name: Swift resolver rehearsal
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: macos-15
     permissions:
       contents: read
@@ -34,7 +36,7 @@ jobs:
     name: E2E (manifest mode)
     # Fork PRs get a read-only token, so the comment step inside the action
     # cannot post; only run for same-repo PRs and manual dispatches.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read

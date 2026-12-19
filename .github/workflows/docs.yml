@@ -1,9 +1,8 @@
 name: Publish Yard HTML to GitHub Pages
 
 on:
-  push:
-    tags:
-      - v*
+  release:
+    types: [published]
   workflow_dispatch:
 
 # Pages deploys are stateless (each deploy replaces the whole site), so only
@@ -14,18 +13,26 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && !github.event.release.draft)
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Require the latest stable source plus documentation changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py docs
       - name: Set up Ruby
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: "3.4"
           bundler-cache: true
       - name: Build per-layer HTML docs
-        run: bundle exec rake docs
+        run: bundle exec rake docs docs:check docs:tables:check docs:examples:check
       - name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

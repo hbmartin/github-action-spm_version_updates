@@ -3,6 +3,7 @@
 require "reek/rake/task"
 require "rspec/core/rake_task"
 require "rubocop/rake_task"
+require_relative "gems/spm_version_updates/lib/spm_version_updates/version"
 
 RUBY_SOURCE_PATTERNS = [
   "action/lib/**/*.rb",
@@ -115,22 +116,6 @@ DOCS_LAYERS = {
 # Documented-object floor enforced by docs:check; raise it as coverage improves.
 DOCS_MINIMUM_COVERAGE = 54.0
 
-VERSION_FILE = "gems/spm_version_updates/lib/spm_version_updates/version.rb"
-# Every directory whose Gemfile.lock embeds the path-gem version and must be
-# regenerated when it changes.
-BUNDLE_DIRS = [
-  ".",
-  "action",
-  "gems/spm_version_updates",
-  "gems/danger-spm_version_updates",
-].freeze
-# gems/*/Gemfile.lock is gitignored (those bundles resolve at install time),
-# so only these lockfiles are committed with the bump.
-COMMITTED_LOCKFILES = [
-  "Gemfile.lock",
-  "action/Gemfile.lock",
-].freeze
-
 RSpec::Core::RakeTask.new(:specs)
 
 task default: :specs
@@ -194,7 +179,8 @@ namespace :docs do
 
   desc "Build the per-layer documentation site into #{DOCS_SITE_DIR}/"
   task build: DOCS_LAYERS.keys.map { |layer| "docs:#{layer}" } do
-    cp("docs/pages/index.html", "#{DOCS_SITE_DIR}/index.html")
+    index = File.read("docs/pages/index.html").sub("{{VERSION}}", SpmVersionUpdates::VERSION)
+    File.write("#{DOCS_SITE_DIR}/index.html", index)
     cp("docs/pages/favicon.svg", "#{DOCS_SITE_DIR}/favicon.svg")
     touch("#{DOCS_SITE_DIR}/.nojekyll")
   end
@@ -230,58 +216,19 @@ end
 desc "Build the documentation site"
 task docs: "docs:build"
 
-desc "Bump the gem version, regenerate every Gemfile.lock, and commit + tag the release"
-task :bump, [:version] do |_task, args|
-  require "bundler"
-
-  version = args[:version]
-  abort("Usage: rake 'bump[X.Y.Z]'") unless version&.match?(/\A\d+\.\d+\.\d+\z/)
-  abort("Working tree is dirty; commit or stash everything before bumping") unless `git status --porcelain`.empty?
-
-  source = File.read(VERSION_FILE)
-  current = source[/VERSION = "([^"]+)"/, 1]
-  abort("Could not find the VERSION constant in #{VERSION_FILE}") unless current
-  abort("New version #{version} must be greater than current #{current}") if Gem::Version.new(version) <= Gem::Version.new(current)
-  sh("bash", ".github/scripts/check_release_major.sh", version)
-
-  File.write(VERSION_FILE, source.sub(/VERSION = "[^"]+"/, %(VERSION = "#{version}")))
-
-  # The path gems pin each other's exact version, so every lockfile embeds it
-  # and must be regenerated. `bundle lock` rewrites the lockfile without
-  # installing anything (and works even where frozen mode is configured).
-  # Drop the root bundle's environment so each directory resolves against its
-  # own Gemfile.
-  begin
-    Bundler.with_unbundled_env {
-      BUNDLE_DIRS.each { |dir|
-        Dir.chdir(dir) { sh("bundle", "lock") }
-      }
-    }
-  rescue StandardError
-    warn("Lockfile regeneration failed; the version file was already rewritten. Run `git checkout .` to reset, then retry.")
-    raise
+namespace :release do
+  desc "Build both gems and commit a release PR without tagging"
+  task :prepare, [:version] do |_task, args|
+    Bundler.with_unbundled_env { sh("python3", ".github/scripts/release.py", "prepare", args.fetch(:version)) }
   end
 
-  sh("git", "add", VERSION_FILE, *COMMITTED_LOCKFILES)
-  sh("git", "commit", "-m", "Bump version to #{version}")
-  sh("git", "tag", "v#{version}")
-
-  puts <<~NEXT_STEPS
-
-    Bumped #{current} -> #{version} and tagged v#{version}.
-
-    Next steps:
-      1. Push the branch only and open a PR: git push origin HEAD
-      2. After the PR merges (merge commit, not squash), push the tag to
-         publish the gems via push_gem.yml: git push origin v#{version}
-      3. Publish a GitHub release for v#{version} to move the floating major tag.
-
-    If the PR needs changes after review, re-point the tag at the final commit
-    before pushing it: git tag -f v#{version}
-  NEXT_STEPS
+  desc "Push the immutable exact tag for a verified merged release PR"
+  task :tag, [:version, :pr] do |_task, args|
+    sh("python3", ".github/scripts/release.py", "tag", args.fetch(:version), args.fetch(:pr))
+  end
 end
 
-desc "Ensure that the plugin passes `danger plugins lint`"
+desc "Validate the Danger plugin documentation"
 task :spec_docs do
   Dir.chdir("gems/danger-spm_version_updates") {
     sh({ "BUNDLE_GEMFILE" => File.expand_path("Gemfile", __dir__) }, "bundle exec danger plugins lint")
