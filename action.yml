@@ -15,7 +15,7 @@ inputs:
     required: false
     default: ''
   package-resolved-paths:
-    description: 'Newline-separated Package.resolved paths. With package-manifest-paths, overrides default adjacent resolved files; alone, activates Package.resolved-only mode.'
+    description: 'Newline-separated Package.resolved paths. With manifests, use a shared set of explicit lockfiles. Conflicting pins are skipped. Alone, check each lockfile independently.'
     required: false
     default: ''
   check-when-exact:
@@ -83,9 +83,9 @@ inputs:
     required: false
     default: 'false'
   cache-version-tags:
-    description: 'Cache git tag lookup results with actions/cache to make repeated runs faster'
+    description: 'Opt in to sharing successful tag lookups across runs with actions/cache. Keep disabled for private dependencies.'
     required: false
-    default: 'true'
+    default: 'false'
   version-tags-cache-ttl:
     description: 'Freshness window, in seconds, for persisted git tag lookups. Must be a non-negative integer; set 0 to disable persistent cache reads and writes.'
     required: false

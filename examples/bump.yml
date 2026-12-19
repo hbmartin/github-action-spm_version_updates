@@ -1,4 +1,4 @@
-# Preview, requires resolver-operations-json (planned for v3.2.0).
+# Requires v4 with resolver-operations-json.
 name: SPM automatic updates
 on:
   schedule:
@@ -22,7 +22,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - id: spm
-        uses: hbmartin/github-action-spm_version_updates@v3.2.0
+        uses: hbmartin/github-action-spm_version_updates@v4
         with:
           package-manifest-paths: Modules/Package.swift
           apply-updates: true

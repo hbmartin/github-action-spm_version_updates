@@ -3,17 +3,8 @@
 require_relative "analysis"
 require_relative "credential_redactor"
 require_relative "errors"
-require_relative "git_operations"
-require_relative "manifest_parser"
-require_relative "package_resolved"
-require_relative "parse_warning"
 require_relative "repository_update_rules"
-require_relative "semver"
-require_relative "spm_package_context"
-require_relative "upgrade_suggestion"
-require_relative "version_tag_fetcher"
 require_relative "version_tags_persistent_cache"
-require_relative "xcode_parser"
 
 # Core SPM version checking logic (migrated from Danger plugin)
 class SpmChecker
@@ -67,8 +58,7 @@ class SpmChecker
 
   # Optional callable `(missing_paths)` invoked instead of raising when expected
   # Package.resolved files are missing. Missing paths are dropped and packages
-  # without a resolved version keep the existing "Unable to locate..." behavior:
-  # no warning record is created and no version tags are fetched for them.
+  # without a resolved version generate a diagnostic and skip the remote lookup.
   attr_accessor :missing_resolved_handler
 
   def self.redact_credentials(value)

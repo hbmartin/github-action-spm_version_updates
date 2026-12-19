@@ -46,9 +46,8 @@ module SpmVersionUpdates
   class SourceReader
     attr_reader :documents, :warnings, :diagnostics
 
-    def initialize(request, policy)
+    def initialize(request)
       @request = request
-      @policy = policy
       @documents = {}
       @warnings = []
       @diagnostics = []
@@ -90,14 +89,14 @@ module SpmVersionUpdates
     def standalone(path)
       pins = read_pins(path)
       packages = pins.to_h(&:pair)
-      Source.new(path, packages, PinInventory.new(pins, policy: @policy), nil)
+      Source.new(path, packages, PinInventory.new(pins), nil)
     end
 
     def xcode(path)
       packages = XcodeParser.get_packages(path)
       pins = XcodeParser.resolved_paths(path).flat_map { |lock| read_pins(lock) }
       check_project(path, packages, pins)
-      Source.new(nil, packages, PinInventory.new(pins, policy: @policy), nil)
+      Source.new(nil, packages, PinInventory.new(pins), nil)
     end
 
     def check_project(path, packages, pins)
@@ -109,7 +108,7 @@ module SpmVersionUpdates
     end
 
     def inventory_for(paths)
-      PinInventory.new(paths.uniq.flat_map { |path| read_pins(path) }, policy: @policy)
+      PinInventory.new(paths.uniq.flat_map { |path| read_pins(path) })
     end
 
     def existing(paths)

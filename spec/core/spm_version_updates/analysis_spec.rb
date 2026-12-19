@@ -8,7 +8,7 @@ RSpec.describe SpmVersionUpdates::Analysis do
 
   def analyze(paths, overrides: [], checker: SpmChecker.new)
     request = SpmVersionUpdates::CheckRequest.build(checker, :manifest, sources: paths, overrides:)
-    described_class.new(request, policy: :scoped).call
+    described_class.new(request).call
   end
 
   [false, true].each do |reverse|

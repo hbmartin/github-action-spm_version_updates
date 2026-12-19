@@ -1,5 +1,6 @@
 # Choosing a Swift dependency workflow
 
+The v4 examples require a published v4 tag or a reviewed candidate SHA.
 Copy the selected YAML to `.github/workflows/` and replace the sample paths.
 Choose one row for each source and trigger. A separate Action invocation
 writes its own summary. Only one invocation should own a sticky PR comment
@@ -12,10 +13,10 @@ or a tracking issue. Set `comment: false` on additional checks.
 | Internal PRs with Danger | [Trusted job](danger.yml) and [Dangerfile](Dangerfile) | Keep only the fork job from [pull-request.yml](pull-request.yml) alongside Danger |
 | Schedule or manual run | [Tracking issue](tracking.yml) | One issues writer on the default branch |
 | Scheduled or manual updates | [Released v3 recipe](bump-v3.yml) | One bot branch. Use instead of tracking the same manifests on the same schedule |
-| Preview of automatic updates | [Resolver operations](bump.yml) | Requires the proposed v3.2.0 or later with `resolver-operations-json`. Wait for that output before using this workflow |
+| Automatic updates on v4 | [Resolver operations](bump.yml) | Requires v4 with `resolver-operations-json` |
 
 Use a committed adjacent `Package.resolved` with each manifest in a bump job.
-The preview checks every operation before running Swift and only opens a PR
+The v4 workflow checks every operation before running Swift and only opens a PR
 when the expected lockfiles changed. The example authorizes `Modules`. Adapt
 the checkout paths, resolver allowlist and PR paths together.
 

@@ -177,7 +177,7 @@ class Action
 
     def cache_inputs
       {
-        cache_version_tags: env_true_by_default?("INPUT_CACHE_VERSION_TAGS"),
+        cache_version_tags: env_true?("INPUT_CACHE_VERSION_TAGS"),
         version_tags_cache_ttl: version_tags_cache_ttl,
         version_tags_cache_dir: env_value("SPM_VERSION_UPDATES_TAG_CACHE_DIR")
       }

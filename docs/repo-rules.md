@@ -83,7 +83,7 @@ don't parse as semver are never suppressed by these rules.
 ## Wiring it up
 
 ```yaml
-- uses: hbmartin/github-action-spm_version_updates@v3
+- uses: hbmartin/github-action-spm_version_updates@v4
   with:
     package-manifest-paths: Modules/Package.swift
     report-above-maximum: true

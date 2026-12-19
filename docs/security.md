@@ -83,8 +83,8 @@ and secrets to fork workflows are disabled. See [GitHub's private-fork settings]
 
 List private dependencies in `ignore-repos` on the fork job so it skips them
 before checking the hostname or looking up tags. On every run that checks
-private dependencies, set `cache-version-tags: false` unless the job runs on
-`pull_request`. Then delete existing tag caches as the
+private dependencies, keep `cache-version-tags: false`. Tag persistence
+requires explicit opt-in from v4. Then delete existing tag caches as the
 [cookbook](cookbook.md#checking-pull-requests-from-forks) describes. Fork PR
 workflows, including ones a fork adds, can restore caches from the default
 branch and from the PR's base branch. See [GitHub's cache access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache).

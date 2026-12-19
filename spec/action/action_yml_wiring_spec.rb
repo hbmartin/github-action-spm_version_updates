@@ -37,6 +37,13 @@ RSpec.describe "action.yml wiring" do # rubocop:disable RSpec/DescribeClass
                                "INPUT_* env vars read but not declared in action.yml: #{(read - declared).join(', ')}"
   end
 
+  it "requires opt-in and a nonzero TTL for every persistent tag cache step", :aggregate_failures do
+    expect(action.dig("inputs", "cache-version-tags", "default")).to eq("false")
+    steps = action.dig("runs", "steps").select { |step| step["name"].to_s.include?("git tag cache") }
+    expect(steps.size).to eq(3)
+    steps.each { |step| expect(step["if"]).to include("inputs.cache-version-tags == 'true' && inputs.version-tags-cache-ttl != '0'") }
+  end
+
   it "exports resolver operations from the checker" do
     expect(action.dig("outputs", "resolver-operations-json", "value")).to include("steps.check.outputs.resolver-operations-json")
   end

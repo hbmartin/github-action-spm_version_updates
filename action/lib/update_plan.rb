@@ -17,11 +17,11 @@ class UpdatePlan
 
     def eligible?(applied)
       type = finding.type
+      return false unless package.selection.adjacent?
       return true if type == "branch"
       return false unless type == "version"
-      return true unless package.kind == "exactVersion"
 
-      applied.include?(finding.record)
+      package.kind != "exactVersion" || applied.include?(finding.record)
     end
 
     def consistent?(documents)
@@ -93,10 +93,9 @@ class UpdatePlan
   end
 
   def notes
-    return [] if documents.empty?
-    return ["Explicit lockfile overrides disable adjacent lockfile refreshes."] unless @overrides.empty?
+    return [] if documents.empty? || @overrides.empty?
 
-    conflicts.map { |item| "The pooled pin for #{item.name} differs from the adjacent pin in #{item.source}. Lockfile refreshes disabled." }
+    ["Explicit lockfile overrides disable adjacent lockfile refreshes."]
   end
 
   def operations(applied)
@@ -110,10 +109,6 @@ class UpdatePlan
 
   def successful?(batch)
     @analysis.complete? && !batch&.failed?
-  end
-
-  def conflicts
-    @analysis.checked.reject { |item| item.selection.adjacent? }
   end
 
   def candidates(applied)

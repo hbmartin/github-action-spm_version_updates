@@ -57,6 +57,11 @@ the original declaration ranges, verifies the rewritten document and refuses
 a stale file before renaming a temporary file over it. A failed file suppresses
 all resolver operations while retaining other successful edit records.
 
+In v4 inferred lockfiles are scoped by the manifest path. Explicit overrides
+and Xcode workspace candidates must agree on the matching pin. A conflict
+is a diagnostic and disables automatic refreshes. Persistent tag caching
+requires opt-in. See [upgrading to v4](upgrading-to-v4.md).
+
 ## Danger plugin gem: `danger-spm_version_updates`
 
 Location: `gems/danger-spm_version_updates/`. Published to RubyGems as
@@ -78,7 +83,7 @@ action ref, and its bundle installs the core gem from the in-repo path.
 
 | Component | Responsibility |
 | --- | --- |
-| `Action` (`action.rb`) | Entry point. Reads `INPUT_*` environment variables, validates the source mode (Xcode project vs Swift manifest), runs the core checker. |
+| `Action` (`action.rb`) | Entry point. Reads `INPUT_*` environment variables, validates the source mode (Xcode, manifest or lockfile), runs the core checker. |
 | `ActionReporter` | Writes step outputs (`updates-found`, `updates-json`, …), the step summary, and workflow annotations. |
 | `ReporterSink` | Interface for external report destinations (`publish_updates`, `publish_success`, `clear`, optional tracking-issue support). |
 | `GithubIntegration` | `ReporterSink` implementation that posts/updates/deletes the single generated PR comment via Octokit. |
@@ -89,33 +94,18 @@ or the reporting flow.
 ### One check run, end to end
 
 ```text
-action.rb                          SpmChecker (core gem)
-    │  read INPUT_* env vars            │
-    │  ReporterSink#configure(inputs)   │
-    │  check_manifests /                │
-    │  check_for_updates ──────────────▶│
-    │                                   │ ManifestParser / XcodeParser
-    │                                   │   └─ .package(...) declarations
-    │                                   │      (unparseable ones → parse_warnings)
-    │                                   │ PackageResolved
-    │                                   │   └─ resolved pins, merged by normalized URL
-    │                                   │ VersionTagFetcher / GitOperations
-    │                                   │   └─ git ls-remote per dependency
-    │                                   │      (parallel workers, optional disk cache,
-    │                                   │       allow-hosts gate before contact)
-    │                                   │ Semver / UpdateSeverity
-    │                                   │   └─ classify each update
-    │                                   │ ignore-repos / RepositoryUpdateRules
-    │                                   │   └─ filter suppressed reports
-    │ ◀── result.updates, ─────────────┘
-    │     result.parse_warnings
-    │  ActionReporter
-    │    └─ step outputs, step summary, ::warning annotations
-    │  ReporterSink
-    │    └─ publish_updates / publish_success / clear  ──▶  PR comment or
-    │                                                       tracking issue
-    │  FailOnThreshold
-    │    └─ exit status (after everything above is written)
+Action / Danger / Ruby
+  → SpmChecker → CheckRequest → Analysis
+      SourceReader → declarations, documents, scoped pins and diagnostics
+      Eligibility and host checks → RemoteSnapshot (shared tags and heads)
+      Evaluator → findings after suppression rules
+      CheckResult → updates, parse warnings, diagnostics and provenance
+  → Action only
+      UpdatePlan → optional per-file edits → eligible resolver operations
+      ReportPayload → counts and threshold decision
+      ActionReporter → outputs, annotations and step summary
+      ReporterSink → PR comment or tracking issue
+      Exit with any edit failure or threshold violation
 ```
 
 ### Writing a custom `ReporterSink`
@@ -126,7 +116,7 @@ action.rb                          SpmChecker (core gem)
 | Method | When it is called |
 | --- | --- |
 | `configure(inputs)` | Once, before checking, with the parsed inputs hash. Optional override. |
-| `publish_updates(payload)` | Updates, parse warnings, or missing resolved files exist. Parse warnings force a publish even with zero updates, so a skipped declaration never reads as "all up to date". |
+| `publish_updates(payload)` | Findings or incomplete checks exist. Parse warnings force a publish even with zero updates, so a skipped declaration never reads as "all up to date". |
 | `publish_success` | Clean run with `comment-on-success: true`. |
 | `clear` | Clean run otherwise — retract a previously published report, if any. |
 | `tracking_issue_run?` | Return `true` when the sink reports outside a PR, so publishing happens even with `comment: false`. Optional override (default `false`). |

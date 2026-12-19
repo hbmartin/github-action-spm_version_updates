@@ -1,6 +1,7 @@
 # Shared analysis and update planning
 
-**Status** — Stacked implementation in progress. The baseline is v3.1.0 plus the
+**Status** — Implemented for review in six stacked PRs. The acceptance
+checklists below remain the original review criteria. The baseline is v3.1.0 plus the
 [workflow guidance in PR #78](https://github.com/hbmartin/github-action-spm_version_updates/pull/78).
 The 22 work items below are grouped into six stacked PRs. Routine releases
 remain separate. Review and merge from the bottom of the stack upward.
@@ -14,8 +15,10 @@ remain separate. Review and merge from the bottom of the stack upward.
 | 5 | Release preparation, retries and documentation | R1–R4 |
 | 6 | Breaking defaults and migration | V1–V2 |
 
-Keep the new bump example staged until the resolver output ships. Hold the
-last PR for the v4 line. No release or tag movement is part of this stack.
+The [v4 migration guide](upgrading-to-v4.md) records the behavior changes.
+The new bump recipe targets the v4 release. The cookbook retains its
+v3 fallback. Hold the last PR for the v4 line. No release or tag movement
+is part of this stack. Publication and Marketplace checks remain release work.
 
 **Decision** — Keep the Ruby core gem, the Danger plugin and the root composite
 Action. The core should determine what was checked, what changed upstream and
@@ -23,14 +26,14 @@ what work is possible. The integrations should choose how to present results,
 which operations to perform and when to fail. Keep ordinary checks usable on
 Linux without Swift or Xcode.
 
-Start with **E1**. The first milestone is a check of two manifests that use
+The first milestone was a check of two manifests that use
 different versions of the same repository. It must produce one correct finding
 in either input order and perform one tag lookup. The workflow and release
 tracks can make progress independently of the engine.
 
 ## Why these boundaries
 
-| Current pressure | Change that should remove it |
+| Pressure at the v3 baseline | Design response |
 | --- | --- |
 | [SpmChecker](../gems/spm_version_updates/lib/spm_version_updates/spm_checker.rb) merges pins by URL before evaluating manifests. | Preserve the source of each pin. Share remote data across independent comparisons. |
 | [ManifestParser](../gems/spm_version_updates/lib/spm_version_updates/manifest_parser.rb) strips comments for analysis while [ManifestUpdater](../gems/spm_version_updates/lib/spm_version_updates/manifest_updater.rb) scans the original text again. | Use one representation of active declarations and their editable literals. |

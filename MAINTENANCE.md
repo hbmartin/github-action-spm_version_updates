@@ -193,8 +193,9 @@ This action follows semantic versioning:
 - **Minor (v3.1.0)** — Backward-compatible features
 - **Patch (v3.0.1)** — Backward-compatible fixes
 
-This code line requires release version `3.0.0` or later. Cut any v2 maintenance
-release from a branch that preserves v2 compatibility.
+This code line requires release version `4.0.0` or later. Cut v3 maintenance
+releases from the last compatible v3 checkout using its own release guard.
+The gem version changes separately in a release PR. See the [v4 migration guide](docs/upgrading-to-v4.md).
 
 ### Prepare and review
 
