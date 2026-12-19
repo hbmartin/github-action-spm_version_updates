@@ -8,12 +8,12 @@ remain separate. Review and merge from the bottom of the stack upward.
 
 | Stack position | Scope | Work items |
 | --- | --- | --- |
-| 1 | Compatibility fixtures, source locations and pin ownership | E1–E4 |
-| 2 | Snapshots, evaluation and the shared checker | E5–E8 |
-| 3 | Reporting, edit planning and resolver operations | A1–A2, P1–P3 |
-| 4 | Tested consumer examples | W1–W3 |
-| 5 | Release preparation, retries and documentation | R1–R4 |
-| 6 | Breaking defaults and migration | V1–V2 |
+| [1 · #79](https://github.com/hbmartin/github-action-spm_version_updates/pull/79) | Compatibility fixtures, source locations and pin ownership | E1–E4 |
+| [2 · #80](https://github.com/hbmartin/github-action-spm_version_updates/pull/80) | Snapshots, evaluation and the shared checker | E5–E8 |
+| [3 · #81](https://github.com/hbmartin/github-action-spm_version_updates/pull/81) | Reporting, edit planning and resolver operations | A1–A2, P1–P3 |
+| [4 · #82](https://github.com/hbmartin/github-action-spm_version_updates/pull/82) | Tested consumer examples | W1–W3 |
+| [5 · #83](https://github.com/hbmartin/github-action-spm_version_updates/pull/83) | Release preparation, retries and documentation | R1–R4 |
+| [6 · #84](https://github.com/hbmartin/github-action-spm_version_updates/pull/84) | Breaking defaults and migration | V1–V2 |
 
 The [v4 migration guide](upgrading-to-v4.md) records the behavior changes.
 The new bump recipe targets the v4 release. The cookbook retains its

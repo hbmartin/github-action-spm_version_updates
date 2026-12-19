@@ -3,7 +3,12 @@
 # YARD copies Markdown links literally. Resolve guides to their generated pages
 # and keep repository-only examples pinned to the source revision.
 module SiteLinks
-  LINK = %r{href="((?:\.\./)*(?:docs/|examples/)?[\w-]+\.md)(#[^"]+)?"}
+  LINK = %r{href="((?:\.\./)*(?:docs/|examples/)?[\w-]+\.md|LICENSE\.txt|gems/[\w-]+)(#[^"]+)?"}
+  LAYERS = {
+    "README.md" => "action",
+    "gems/spm_version_updates" => "core",
+    "gems/danger-spm_version_updates" => "danger"
+  }.freeze
   REPOSITORY = "https://github.com/hbmartin/github-action-spm_version_updates/blob"
 
   def self.build(root, version)
@@ -28,8 +33,10 @@ module SiteLinks
 
   def self.resolve(directory, link, revision)
     source = link.delete_prefix("../../").delete_prefix("../")
-    return "#{REPOSITORY}/#{revision}/#{source}" if source.start_with?("examples/") || source == "MAINTENANCE.md"
-    return "../action/index.html" if source == "README.md"
+    return "#{REPOSITORY}/#{revision}/#{source}" if source.start_with?("examples/") || %w(MAINTENANCE.md LICENSE.txt).include?(source)
+
+    layer = LAYERS[source]
+    return "../#{layer}/index.html" if layer
 
     guide(directory, File.basename(source, ".md"))
   end
