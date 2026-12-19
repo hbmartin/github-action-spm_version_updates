@@ -12,8 +12,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  latest:
     if: github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && !github.event.release.draft)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: latest
+    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == needs.latest.outputs.tag
     permissions:
       contents: read
     runs-on: ubuntu-latest

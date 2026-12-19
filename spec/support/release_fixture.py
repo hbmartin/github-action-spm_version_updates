@@ -2,10 +2,12 @@
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / ".github/scripts"))
@@ -67,6 +69,96 @@ def publication():
             gates.pending(gates.PLUGIN, VERSION)
 
 
+def maintenance():
+    """Release a v3 patch after main has moved on, using tools outside the target tree."""
+    branch = gates.V3_BRANCH
+    old, patch_version = "3.1.0", "3.1.1"
+    git("switch", "-qc", branch)
+    Path(gates.GUARD).write_text('[[ $1 == 3.* ]]\n')
+    Path(gates.VERSION).write_text(f'VERSION = "{old}"\n')
+    fake_build(Path.cwd(), old)
+    previous = commit("Historical v3 checkout")
+    git("push", "-q", "origin", f"{previous}:refs/tags/v{old}")
+    assert not Path(".github/scripts/release.py").exists()
+    checked = []
+
+    def api(endpoint):
+        if endpoint.startswith("pulls/"):
+            return dict(merged=True, base={"ref": base}, merge_commit_sha=sha)
+        if endpoint.startswith("actions/"):
+            query = parse_qs(urlsplit(endpoint).query)
+            assert query == dict(branch=[branch], event=["push"], head_sha=[sha])
+            checked.append(endpoint.split("/")[2])
+            return dict(workflow_runs=[dict(head_sha=sha, conclusion="success")])
+        tag = TAG if endpoint == "releases/latest" else endpoint.split("/")[-1]
+        return dict(tag_name=tag, draft=False, prerelease=False, published_at="2026-01-01")
+
+    with patch.object(gates, "github", side_effect=api), patch.object(gates, "registry", return_value={old, patch_version}):
+        gates.promote("v" + old)
+        assert gates.refs()["v3"] == previous
+        git("switch", "-qc", "patch-review")
+        with patch.object(gates, "build", side_effect=fake_build):
+            gates.prepare(patch_version)
+        git("switch", "-q", branch)
+        git("merge", "--no-ff", "-m", "Maintenance release", "patch-review")
+        sha = git("rev-parse", "HEAD")
+        git("push", "-q", "origin", branch)
+        base = "unrelated"
+        with refused():
+            gates.tag_release(patch_version, "43")
+        base = branch
+        with refused():
+            gates.tag_release("4.2.0", "43")
+        gates.tag_release(patch_version, "43")
+        assert checked == ["lint_and_test.yml", "e2e.yml"]
+        v4 = gates.refs()["v4"]
+        gates.promote("v" + patch_version)
+        with refused():
+            gates.docs()
+        git("switch", "-q", "--detach", previous)
+        with refused():
+            gates.promote("v" + old)
+        refs = gates.refs()
+        assert refs["v3"] == refs["v" + patch_version] == sha
+        assert refs["v" + old] == previous and refs["v4"] == v4
+
+
+def historical_major():
+    """A missing guard is acceptable only for a known, already published commit."""
+    Path(gates.GUARD).unlink()
+    Path(gates.VERSION).write_text('VERSION = "2.0.0"\n')
+    fake_build(Path.cwd(), "2.0.0")
+    sha = commit("Before the guard")
+    git("push", "-q", "origin", f"{sha}:refs/tags/v2.0.0")
+    with refused():
+        gates.verify_version("v2.0.0", sha, promotion=True)
+    stable = dict(tag_name="v2.0.0", draft=False, prerelease=False, published_at="2022-01-01")
+    with patch.dict(gates.PRE_GUARD, {"v2.0.0": sha}), patch.object(gates, "github", return_value=stable), \
+            patch.object(gates, "registry", return_value={"2.0.0"}):
+        with refused():
+            gates.verify_version("v2.0.0", sha)
+        gates.promote("v2.0.0")
+        assert gates.refs()["v2"] == sha
+
+
+def correct_example():
+    recipe = Path("examples/tracking.yml")
+    guide = Path("docs/cookbook.md")
+    original = recipe.read_text()
+    revised = "# Released example correction\n" + original
+    assert original in guide.read_text()
+    recipe.write_text(revised)
+    guide.write_text(guide.read_text().replace(original, revised))
+    commit("Correct the released recipe and generated excerpt")
+    gates.docs()
+    preview = Path("examples/preview.yml")
+    preview.write_text(revised)
+    commit("Unreleased preview")
+    with refused():
+        gates.docs()
+    preview.unlink()
+
+
 def rehearse(strategy):
     git("init", "-q", "--bare", "../origin.git")
     git("init", "-q", "-b", "main")
@@ -80,6 +172,9 @@ def rehearse(strategy):
     source.parent.mkdir(parents=True)
     source.write_text('VERSION = "4.0.0"\n')
     fake_build(Path.cwd(), "4.0.0")
+    for path in ("examples/tracking.yml", "docs/cookbook.md"):
+        Path(path).parent.mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / path, path)
     original = commit("Initial state")
     git("switch", "-qc", "review")
     for invalid in ("4.0.0", "v4.1.0", "4.0.1.pre"):
@@ -134,6 +229,7 @@ def rehearse(strategy):
         Path("README.md").write_text("correction")
         correction = commit("Docs only")
         gates.docs()
+        correct_example()
         Path("code.rb").write_text("change")
         newest = commit("New release")
         with refused():
@@ -145,6 +241,9 @@ def rehearse(strategy):
             gates.promote(TAG)
         assert gates.refs()["v4"] == newest
         assert gates.refs()[TAG] == sha and sha not in (original, correction)
+    if strategy == "merge":
+        maintenance()
+        historical_major()
 
 
 publication()
@@ -157,4 +256,4 @@ for style in ("squash", "merge"):
             rehearse(style)
         finally:
             os.chdir(ROOT)
-print("Verified registry retries, squash and merge releases, docs and promotion.")
+print("Verified release gates, example corrections, v3 maintenance and historical promotion.")

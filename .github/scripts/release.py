@@ -7,12 +7,19 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlencode
 from urllib.request import urlopen
 
 CORE = "spm_version_updates"
 PLUGIN = "danger-spm_version_updates"
 VERSION = f"gems/{CORE}/lib/{CORE}/version.rb"
 LOCKS = ["Gemfile.lock", "action/Gemfile.lock"]
+GUARD = ".github/scripts/check_release_major.sh"
+V3_BRANCH = "maintenance/v3"
+# Only the original v2 release predates the major guard. Never exempt new tags.
+PRE_GUARD = {"v2.0.0": "77ecdd3798d102e93b3b5ab78130e6a740d35ed3"}
+RELEASED_EXAMPLES = {"examples/basic.yml", "examples/xcode.yml", "examples/pull-request.yml",
+                     "examples/tracking.yml", "examples/danger.yml", "examples/bump-v3.yml"}
 STABLE = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
 
 
@@ -39,11 +46,16 @@ def source_version(commit):
     return re.search(r'VERSION = "([^"]+)"', source)[1]
 
 
-def verify_version(tag, commit):
+def verify_version(tag, commit, *, promotion=False):
     version = tag.removeprefix("v")
     numbers(version)
     require(tag == "v" + source_version(commit), "Tag and checked-in version disagree")
-    run("bash", ".github/scripts/check_release_major.sh", version)
+    if not git("ls-tree", commit, "--", GUARD):
+        require(promotion and PRE_GUARD.get(tag) == commit, "Missing release guard")
+    else:
+        require(git("show", f"{commit}:{GUARD}") == Path(GUARD).read_text().strip(),
+                "Run from the matching release line")
+        run("bash", GUARD, version)
     for path in LOCKS:
         require(f"    {CORE} ({version})" in git("show", f"{commit}:{path}").splitlines(),
                 f"{path} is out of date")
@@ -67,11 +79,11 @@ def build(root, version):
 def prepare(version):
     require(not git("status", "--porcelain"), "Commit or stash changes before preparing a release")
     branch = git("symbolic-ref", "--short", "HEAD")
-    require(branch not in ("main", "master"), "Switch to a release branch first")
+    require(branch not in ("main", "master", V3_BRANCH), "Switch to a release branch first")
     base = git("rev-parse", "HEAD")
     current = source_version(base)
     require(numbers(version) > numbers(current), "Release version must increase")
-    run("bash", ".github/scripts/check_release_major.sh", version)
+    run("bash", GUARD, version)
     # Install and build in a disposable checkout. A failed lock refresh never
     # touches the maintainer's working tree, index or ignored lockfiles.
     with tempfile.TemporaryDirectory() as temp:
@@ -86,7 +98,8 @@ def prepare(version):
         for path in paths:
             Path(path).write_bytes((root / path).read_bytes())
         git("commit", "--only", "-m", f"Prepare v{version}", "--", *paths)
-    print(f"Review v{version} from {branch}. Push the branch without tags and open a release PR against main.")
+    base_branch = f"main or {V3_BRANCH} for maintenance" if numbers(version)[0] == 3 else "main"
+    print(f"Review v{version} from {branch}. Push the branch without tags and open a release PR against {base_branch}.")
     print(f"After merge and green CI run bundle exec rake 'release:tag[{version},PR_NUMBER]'")
 
 
@@ -104,13 +117,15 @@ def github(endpoint):
 
 
 def tag_release(version, pr):
-    numbers(version)
+    major = numbers(version)[0]
     require(pr.isdecimal(), "Supply a merged release PR number")
     info = github(f"pulls/{pr}")
-    require(info["merged"] and info["base"]["ref"] == "main", "Release PR must be merged into main")
+    branch = info["base"]["ref"]
+    require(info["merged"] and (branch == "main" or (branch == V3_BRANCH and major == 3)),
+            "Expected a merged release PR on main or a v3 release on maintenance/v3")
     sha = info["merge_commit_sha"]
     require(re.fullmatch("[0-9a-f]{40}", sha), "Missing merged commit")
-    git("fetch", "--no-tags", "origin", "main")
+    git("fetch", "--no-tags", "origin", branch)
     git("merge-base", "--is-ancestor", sha, "FETCH_HEAD")
     tag = f"v{version}"
     verify_version(tag, sha)
@@ -118,8 +133,9 @@ def tag_release(version, pr):
     if remote:
         require(remote == sha, "Exact tag already points elsewhere")
         return
+    query = urlencode(dict(head_sha=sha, event="push", branch=branch))
     for workflow in ("lint_and_test.yml", "e2e.yml"):
-        runs = github(f"actions/workflows/{workflow}/runs?head_sha={sha}&event=push&branch=main")["workflow_runs"]
+        runs = github(f"actions/workflows/{workflow}/runs?{query}")["workflow_runs"]
         require(runs and runs[0]["head_sha"] == sha and runs[0]["conclusion"] == "success",
                 f"Wait for successful {workflow} on {sha}")
     git("push", "--no-follow-tags", "origin", f"{sha}:refs/tags/{tag}")
@@ -166,7 +182,7 @@ def published(tag):
 
 def promote(tag):
     sha = git("rev-parse", "HEAD")
-    version = verify_version(tag, sha)
+    version = verify_version(tag, sha, promotion=True)
     published(tag)
     for name in (CORE, PLUGIN):
         available(name, version, wait=True)
@@ -197,9 +213,11 @@ def docs():
     version = verify_version(latest, "HEAD")
     published(latest)
     git("merge-base", "--is-ancestor", latest, "HEAD")
-    changed = git("diff", "--name-only", latest, "HEAD").splitlines()
+    changed = git("diff", "--no-renames", "--name-only", latest, "HEAD").splitlines()
     for path in changed:
-        require(path.startswith(("docs/", "templates/")) or Path(path).name in ("README.md", "MAINTENANCE.md", ".yardopts"),
+        require(path.startswith(("docs/", "templates/")) or path in RELEASED_EXAMPLES
+                or path in ("README.md", "MAINTENANCE.md", ".yardopts", "examples/README.md",
+                            f"gems/{CORE}/README.md", f"gems/{PLUGIN}/README.md"),
                 f"Non-documentation change since {latest} in {path}. Use a docs branch from the release.")
     print(f"Building documentation for {version}")
 

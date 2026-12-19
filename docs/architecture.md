@@ -185,6 +185,9 @@ the exact tag. This triggers isolated core and plugin publication jobs, each
 of which verifies registry state on retry. Maintainers publish the reviewed
 Marketplace release after both gems are available. The published event
 triggers verified floating-tag promotion and a separate Pages build.
-`move_major_tag.yml` also accepts a manual retry for a stable published tag.
+The v3 maintenance line uses `maintenance/v3` for merge and push checks.
+Publish maintenance releases without marking them latest to keep Pages on
+the current line. Retry `move_major_tag.yml` from `main` with the exact tag.
+The default branch supplies the tool and the tag supplies the release files.
 Documentation-only corrections use `docs.yml` on a reviewed branch from the
 latest release. See the [release procedure](../MAINTENANCE.md#release-process).

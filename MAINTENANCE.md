@@ -203,7 +203,13 @@ Use Python 3.9+, Git, the GitHub CLI and the development bundle. Replace
 this repository and `push_gem.yml` on RubyGems. Follow the procedure from the
 matching maintenance line when fixing an older major.
 
-1. Start a clean release branch from current `main`. Review the changelog,
+Before merging the v4 cutover, create `maintenance/v3` from the last green
+v3-compatible commit containing these release workflows. Protect that branch
+and use it as the base for all subsequent v3 fixes. After the cutover, use
+`maintenance/v3` for v3 and `main` for current releases. Run the commands
+below from a checkout of the corresponding line.
+
+1. Start a clean release branch from the selected base. Review the changelog,
    migration notes, consumer references and any version-specific examples.
    Commit those changes before preparation.
 2. Run `bundle exec rake 'release:prepare[X.Y.Z]'`. This builds the gems
@@ -211,7 +217,7 @@ matching maintenance line when fixing an older major.
    the version and tracked locks locally. A failed refresh leaves the source
    checkout intact. Fix the failure and rerun.
 3. Push just the branch with `git push --no-follow-tags -u origin HEAD` and
-   open a release PR against `main`. Inspect lockfile changes and run CI.
+   open a release PR against that same base. Inspect lockfile changes and run CI.
    Review fixes belong on that branch. Merge commits and squash merges both
    work.
 
@@ -230,11 +236,15 @@ matching maintenance line when fixing an older major.
    Investigate a plugin without its core before proceeding.
 3. Once **both** versions are available, review the [Marketplace
    release](#github-marketplace), select the exact tag and publish a stable
-   GitHub release as latest. This triggers Pages and Move Floating Major Tag.
+   GitHub release. Mark the current line as latest. For v3 maintenance after
+   v4 ships, clear **Set as the latest release** to keep Pages on v4.
+   Only the latest release builds Pages. Both lines advance their floating tag.
    Promotion verifies the GitHub release, exact SHA, release line and registry.
    A lease protects the floating ref during concurrent runs. To recover a
-   missed event, dispatch `move_major_tag.yml` with the exact tag from the
-   release branch's workflow. Stale versions cannot replace newer ones.
+   missed event, run `gh workflow run move_major_tag.yml --ref main -f tag=vX.Y.Z`.
+   This loads the promotion tool from the default branch and verifies the
+   separate tagged checkout, including historical v3 releases and the original
+   v2.0.0 commit. Stale versions cannot replace newer ones.
 4. Verify `git ls-remote --refs origin refs/tags/vX refs/tags/vX.Y.Z` shows
    the same SHA. Check the Marketplace listing, open Pages and run
    `gh workflow run e2e.yml --ref vX` for the released Action.
@@ -249,7 +259,9 @@ published exact tag and review a documentation-only change to that branch.
 Run `bundle exec rake docs docs:check docs:tables:check docs:examples:check`.
 Dispatch `docs.yml` on the reviewed branch. Release code and lockfiles must
 match the latest tag. Use an updated branch name when the reviewed revision
-changes. Keep preview recipes in `examples/` until they ship. A failed build
+changes. For a released recipe, edit its YAML in `examples/` and regenerate
+the guide with `bundle exec rake docs:examples`. Commit both changes together.
+Keep preview recipes out of the correction branch. A failed build
 leaves the deployment intact. Retry the failed run at the same SHA. Verify the
 version on the landing page and all three documentation links.
 

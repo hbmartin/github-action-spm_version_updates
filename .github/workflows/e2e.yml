@@ -11,7 +11,7 @@ name: E2E
 # single sticky PR comment.
 on:
   push:
-    branches: [main]
+    branches: [main, maintenance/v3]
   pull_request:
   workflow_dispatch:
 
