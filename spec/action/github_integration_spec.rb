@@ -132,14 +132,15 @@ RSpec.describe(GithubIntegration) {
       expect(message).to(include("[open an issue](#{ParseWarning::ISSUE_URL}?"))
     end
 
-    it("keeps the up-to-date line when only parse warnings exist", :aggregate_failures) do
+    it("marks a check as incomplete when only parse warnings exist", :aggregate_failures) do
       parse_warnings = [
         ParseWarning.record(reason: "unbalanced_parentheses", source: "Package.swift", snippet: ".package("),
       ]
 
       message = integration.send(:build_warnings_message, report_payload(parse_warnings:))
 
-      expect(message).to(include("All SPM dependencies are up to date!"))
+      expect(message).not_to(include("All SPM dependencies are up to date!"))
+      expect(message).to include("Dependency check incomplete.")
       expect(message).to(include("1 declaration could not be parsed"))
       expect(message).to(include("remainder of this manifest was not scanned"))
     end
@@ -194,6 +195,7 @@ RSpec.describe(GithubIntegration) {
 
       message = integration.send(:build_warnings_message, report_payload(warnings, details))
 
+      expect(message).to include("`1.0.0` → `1.1.0` (`App/Package.swift`)", "`1.1.0` → `2.0.0` (`Tools/Package.swift`)")
       expect(message).to(include("[Compare 1](https://github.com/owner/repo/compare/1.0.0...1.1.0)"))
       expect(message).to(include("[Compare 2](https://github.com/owner/repo/compare/1.1.0...2.0.0)"))
       expect(message).to(include("[Releases](https://github.com/owner/repo/releases)"))
@@ -489,7 +491,7 @@ RSpec.describe(GithubIntegration) {
       end
 
       expect(client).to(have_received(:add_comment)) do |_repo, _pr_number, body|
-        expect(body).to(include("All SPM dependencies are up to date!"))
+        expect(body).to(include("Dependency check incomplete."))
         expect(body).to(include("1 declaration could not be parsed"))
       end
     end

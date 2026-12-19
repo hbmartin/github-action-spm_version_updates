@@ -130,6 +130,32 @@ RSpec.describe ManifestUpdater do
   end
 
   describe ".update_file" do
+    it "preserves permissions, comments, Unicode and line endings and is idempotent", :aggregate_failures do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "Package.swift")
+        declaration = '.package(url: "https://github.com/a/b", from: "1.0.0")'
+        original = "// 🍊 #{declaration}\r\n#{declaration}\r\n"
+        File.write(path, original)
+        File.chmod(0o640, path)
+        described_class.update_file(path, [update.call])
+        expect(File.read(path)).to eq("// 🍊 #{declaration}\r\n#{declaration.sub('1.0.0', '1.2.3')}\r\n")
+        expect(File.stat(path).mode & 0o777).to eq(0o640)
+        expect(described_class.update_file(path, [update.call]).applied).to be_empty
+      end
+    end
+
+    it "leaves the original in place on write failure", :aggregate_failures do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "Package.swift")
+        original = '.package(url: "https://github.com/a/b", from: "1.0.0")'
+        File.write(path, original)
+        allow(File).to receive(:rename).and_raise(Errno::EACCES)
+        expect { described_class.update_file(path, [update.call]) }
+          .to raise_error(Errno::EACCES)
+        expect(File.read(path)).to eq(original)
+      end
+    end
+
     it "writes only when content changes", :aggregate_failures do
       Dir.mktmpdir do |dir|
         path = File.join(dir, "Package.swift")

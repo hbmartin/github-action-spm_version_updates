@@ -164,10 +164,12 @@ jobs:
       - name: Assert workspace rewrite
         env:
           APPLIED: ${{ steps.spm.outputs.applied-updates }}
+          OPERATIONS: ${{ steps.spm.outputs.resolver-operations-json }}
           APPLIED_JSON: ${{ steps.spm.outputs.applied-updates-json }}
         run: |
           set -euo pipefail
           [ "$APPLIED" = "1" ]
+          jq -e '. == [{"manifest":"e2e/manifest/Package.swift","lockfile":"e2e/manifest/Package.resolved","package_identity":"spm-action-e2e-fixture"}]' <<<"$OPERATIONS"
           jq -e 'length == 1 and .[0].source == "e2e/manifest/Package.swift"' <<<"$APPLIED_JSON"
           [ "$(git diff --name-only)" = "e2e/manifest/Package.swift" ]
           grep -q '1.2.3' e2e/manifest/Package.swift
