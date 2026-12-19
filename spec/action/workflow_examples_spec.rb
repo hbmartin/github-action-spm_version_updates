@@ -43,10 +43,10 @@ end
 RSpec.describe WorkflowExamples do
   let(:sink) { instance_double(ReporterSink, configure: nil, tracking_issue_run?: false, tracking_issue_result: nil, publish_updates: nil, clear: nil) }
 
-  def clean_env
+  let(:clean_env) {
     ENV.reject { |key, _| key.start_with?("INPUT_", "GITHUB_") }
       .merge("GITHUB_OUTPUT" => "results")
-  end
+  }
 
   def run_example(inputs)
     original = ENV.to_h
