@@ -1,0 +1,37 @@
+name: SPM pull requests
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  spm-version-updates:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hbmartin/github-action-spm_version_updates@v3
+        with:
+          package-manifest-paths: Modules/Package.swift
+          cache-version-tags: false
+
+  spm-version-updates-fork:
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hbmartin/github-action-spm_version_updates@v3
+        with:
+          package-manifest-paths: Modules/Package.swift
+          cache-version-tags: false
+          ignore-repos: https://github.com/your-org/private-package
+          allow-hosts: github.com
+          comment: false

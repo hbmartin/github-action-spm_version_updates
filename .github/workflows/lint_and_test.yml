@@ -4,7 +4,6 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
 
 permissions:
   contents: read
@@ -37,7 +36,7 @@ jobs:
       # out of sync with action.yml all fail here instead of at tag time in
       # docs.yml.
       - name: Build docs site and check documentation
-        run: bundle exec rake docs docs:check docs:tables:check
+        run: bundle exec rake docs docs:check docs:tables:check docs:examples:check
       - name: Run Danger plugin lint
         working-directory: gems/danger-spm_version_updates
         env:
@@ -69,6 +68,12 @@ jobs:
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
         with:
           args: -color
+      - name: Check consumer workflow examples
+        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color examples/basic.yml examples/xcode.yml examples/tracking.yml examples/pull-request.yml examples/danger.yml examples/bump-v3.yml examples/bump.yml
+      - name: Exercise resolver with fake Swift
+        run: python3 spec/support/resolver_fixture.py
       - name: Validate action.yml schema
         run: npx --yes @action-validator/cli@0.6.0 action.yml
 

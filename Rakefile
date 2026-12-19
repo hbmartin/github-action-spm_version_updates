@@ -142,6 +142,7 @@ task :spec do
   Rake::Task["reek"].invoke
   Rake::Task["spec_docs"].invoke
   Rake::Task["docs:tables:check"].invoke
+  Rake::Task["docs:examples:check"].invoke
 end
 
 desc "Run RuboCop on the gems/action/spec directories"

@@ -1,0 +1,29 @@
+name: SPM with Danger
+on:
+  pull_request:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  internal:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          working-directory: trusted
+          bundler-cache: true
+      - run: bundle exec danger
+        working-directory: trusted
+        env:
+          DANGER_GITHUB_API_TOKEN: ${{ github.token }}
