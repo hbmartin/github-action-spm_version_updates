@@ -69,7 +69,7 @@ class ActionReporter
     end
 
     def initialize(message)
-      @message = message.to_s
+      @message = CredentialRedactor.redact(message.to_s)
     end
 
     def write
@@ -94,6 +94,7 @@ class ActionReporter
       WorkflowCommand.write_multiline_output(file, "error-message", message)
       WorkflowCommand.write_multiline_output(file, "updates-json", "[]")
       WorkflowCommand.write_multiline_output(file, "applied-updates-json", "[]")
+      WorkflowCommand.write_multiline_output(file, "resolver-operations-json", "[]")
     end
 
     def write_step_summary
@@ -165,20 +166,16 @@ class ActionReporter
   end
 
   def records
-    @records ||= warning_records.map { |record| UpdateSeverity.apply(record) }
+    payload.records
   end
 
   def severity_counts
-    @severity_counts ||= UpdateSeverity.counts(records)
+    payload.severity_counts
   end
 
   private
 
   attr_reader :payload
-
-  def warning_records
-    payload.updates
-  end
 
   def write_action_outputs
     output_path = WorkflowCommand.env_value("GITHUB_OUTPUT")
@@ -191,6 +188,7 @@ class ActionReporter
     file.puts(action_output_lines)
     WorkflowCommand.write_multiline_output(file, "updates-json", JSON.generate(sanitized_records))
     WorkflowCommand.write_multiline_output(file, "applied-updates-json", JSON.generate(applied_update_records))
+    WorkflowCommand.write_multiline_output(file, "resolver-operations-json", JSON.generate(payload.operations))
   end
 
   def sanitized_records
@@ -219,12 +217,15 @@ class ActionReporter
   end
 
   def step_summary_lines
-    update_lines = if records.empty?
+    empty = records.empty?
+    update_lines = if empty && !payload.complete?
+                     [SUMMARY_HEADING, ""]
+                   elsif empty
                      [SUMMARY_HEADING, "", "All SPM dependencies are up to date."]
                    else
                      [SUMMARY_HEADING, "", update_count_line, "", *update_summary_lines]
                    end
-    update_lines +
+    update_lines + payload.notices +
       Render::ParseWarningsSection.new(payload.parse_warnings).summary_lines +
       Render::MissingResolvedSection.new(payload.missing_resolved).summary_lines +
       Render::AppliedUpdatesSection.new(payload.applied_updates).summary_lines +
@@ -273,6 +274,7 @@ class ActionReporter
 
       puts(WorkflowCommand.annotation("warning", properties, message))
     }
+    payload.diagnostics.each { |gap| puts(WorkflowCommand.annotation("warning", { "title" => "Incomplete dependency check" }, gap["message"])) }
     emit_parse_warning_annotations
     emit_missing_resolved_annotations
   end
@@ -295,6 +297,6 @@ class ActionReporter
     applied_updates = payload.applied_updates
     return [] unless applied_updates
 
-    applied_updates.to_json_records
+    applied_updates.to_json_records.map { |record| CredentialRedactor.redact_hash_value(record, "repository_url") }
   end
 end

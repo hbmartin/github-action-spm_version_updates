@@ -8,6 +8,7 @@ require_relative "release_notes"
 require_relative "render/markdown"
 require_relative "render/missing_resolved_section"
 require_relative "render/parse_warnings_section"
+require_relative "render/version_pairs"
 require_relative "report_payload"
 require_relative "reporter_sink"
 
@@ -229,6 +230,7 @@ class GithubIntegration < ReporterSink
     def to_a
       [
         @updates_markdown,
+        *@payload.notices,
         Render::ParseWarningsSection.new(@payload.parse_warnings).comment_markdown,
         Render::MissingResolvedSection.new(@payload.missing_resolved).comment_markdown,
       ]
@@ -363,7 +365,7 @@ class GithubIntegration < ReporterSink
 
   def updates_message(payload)
     updates = payload.updates
-    return "✅ **All SPM dependencies are up to date!**" if updates.empty?
+    return (payload.complete? ? "✅ **All SPM dependencies are up to date!**" : nil) if updates.empty?
 
     grouped_updates = grouped_update_records(updates)
     package_count = grouped_updates.size
@@ -391,17 +393,18 @@ class GithubIntegration < ReporterSink
 
   def warning_group(entries)
     first = entries.first
-    sources = entries.filter_map { |detail| detail_value(detail, :source) }
-    sources.uniq!
 
     updates = entries.map { |detail|
       {
         current: detail_value(detail, :current_version),
         available: detail_value(detail, :available_version),
-        note: detail_value(detail, :note)
+        note: detail_value(detail, :note),
+        source: detail_value(detail, :source)
       }
     }
-    updates.uniq!
+    sources = updates.filter_map { |update| update[:source] }
+      .uniq
+    updates = Render::VersionPairs.associate_sources(updates)
 
     {
       package: detail_value(first, :package),
@@ -431,16 +434,8 @@ class GithubIntegration < ReporterSink
     updates = group[:updates]
     links = repository ? repository.markdown_links(updates) : "N/A"
 
-    "| #{table_cell(inline_code(group[:package]))} | #{table_cell(update_cell(updates))} | " \
+    "| #{table_cell(inline_code(group[:package]))} | #{table_cell(Render::VersionPairs.markdown(updates))} | " \
       "#{table_cell(source_cell(group[:sources]))} | #{table_cell(links)} |"
-  end
-
-  def update_cell(updates)
-    updates.map { |update|
-      summary = "#{inline_code(display_version(update[:current]))} → #{inline_code(display_version(update[:available]))}"
-      note = update[:note].to_s.strip
-      note.empty? ? summary : "#{summary}<br><sub>#{table_cell(note)}</sub>"
-    }.join("<br>")
   end
 
   def source_cell(sources)
@@ -449,10 +444,6 @@ class GithubIntegration < ReporterSink
 
   def detail_value(detail, key)
     detail[key] || detail[key.to_s]
-  end
-
-  def display_version(value)
-    Render::Markdown.display_version(value)
   end
 
   def inline_code(value)

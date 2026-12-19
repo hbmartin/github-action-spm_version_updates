@@ -269,13 +269,13 @@ module Danger
         stub_versions("12.1.6")
 
         check_fixture("PackageV1Commit")
-        expect_warnings
+        expect(@dangerfile.status_report[:warnings]).to contain_exactly(/Unable to extract semver/)
       end
 
-      it "Does not crash or warn when resolved version is missing from xcodeproj" do
+      it "Reports a missing pin without crashing" do
         check_fixture("NoResolvedVersion")
 
-        expect_warnings
+        expect(@dangerfile.status_report[:warnings]).to contain_exactly(/Unable to locate the current version/)
       end
 
       it "Prints to stdout when resolved version is missing from xcodeproj" do

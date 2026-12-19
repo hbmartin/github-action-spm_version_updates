@@ -422,6 +422,7 @@ The action always writes machine-readable outputs, appends a GitHub step summary
 | `parse-warnings` | Number of .package(...) declarations that could not be parsed and were skipped. Not counted in updates-found and never fails the run, but skipped declarations are listed in the step summary and PR comment with a link to open an issue — a PR comment is posted even when no updates were found so skips are never silent. |
 | `missing-resolved` | Number of missing Package.resolved files reported when allow-missing-resolved is true |
 | `applied-updates` | Number of Package.swift requirement updates applied when apply-updates is true |
+| `resolver-operations-json` | JSON array of adjacent lockfile refreshes with workspace-relative manifest and lockfile paths and package_identity. Empty for incomplete checks, overrides, failed edits and non-manifest modes. |
 | `applied-updates-json` | JSON array of applied Package.swift update records. Empty array when apply-updates is false or nothing was applied. |
 | `updates-json` | JSON array of update objects. Each object has a message field and, when available, structured fields such as type, package, repository_url, current_version, available_version, severity, note, source, requirement_kind, package_identity, suggested_command, and suggested_requirement. |
 | `blocked` | Whether the run was blocked before version lookup by a security gate such as allow-hosts |

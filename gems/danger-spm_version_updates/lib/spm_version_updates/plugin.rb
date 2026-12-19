@@ -108,8 +108,18 @@ module Danger
     end
 
     def emit_checker_warnings(result)
+      report_diagnostics(result.analysis)
       result.updates.each { |detail| warn(render_warning(detail)) }
       result.parse_warnings.each { |record| warn(render_parse_warning(record)) }
+    end
+
+    def report_diagnostics(analysis)
+      handled = %i(lookup_failure malformed_resolved)
+      Array(analysis&.diagnostics).each { |gap|
+        next if handled.include?(gap.reason)
+
+        warn(gap.record.values_at("source", "message").compact.join(" — "))
+      }
     end
 
     # Builds the Danger warning markdown for a `.package(...)` declaration the
@@ -148,7 +158,7 @@ module Danger
     # @param package [SpmPackageContext] the package whose lookup failed
     # @param error [GitOperations::LsRemoteError] the lookup failure
     def warn_lookup_failure(package, error)
-      warn("Unable to check #{package.name} (#{package.normalized_url}) for updates: #{error.message}")
+      warn("Unable to check #{package.name} (#{GitOperations.trim_repo_url(package.display_url)}) for updates: #{CredentialRedactor.redact(error.message)}")
     end
 
     # Emits a Danger warning for a Package.resolved file that could not be parsed.

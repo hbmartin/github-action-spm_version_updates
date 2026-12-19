@@ -1,481 +1,191 @@
 # frozen_string_literal: true
 
-require_relative "git_operations"
+require "tempfile"
 require_relative "manifest_parser"
 require_relative "semver"
 
-# Rewrites supported Package.swift dependency requirements for update records.
+# Plans literal changes using the exact declarations read by the checker.
 module ManifestUpdater
   SUPPORTED_KINDS = %w(exactVersion upToNextMajorVersion upToNextMinorVersion versionRange).freeze
 
-  # Result of rewriting one manifest's dependency declarations.
+  # Public result of rewriting one manifest.
   Result = Struct.new(:content, :applied, :skipped, :changed, keyword_init: true) {
     def changed?
       changed
     end
   }
 
-  def self.rewrite(content, updates)
-    Rewriter.new(content, updates).rewrite
+  # Keep the private declaration key separate from the record returned to reporters.
+  Target = Data.define(:key, :record) {
+    def self.wrap(update)
+      return update if update.kind_of?(self)
+
+      record = update.to_h.transform_keys(&:to_s)
+      new(record["normalized_url"], record)
+    end
+  }
+
+  # One replacement in the original, unmodified document.
+  Edit = Data.define(:range, :replacement) {
+    def offset
+      range.begin
+    end
+
+    def apply(content)
+      content[range] = replacement
+    end
+
+    def self.upper_bound(literal, version)
+      target = literal.operator == "..." ? version.to_s : "#{version.major + 1}.0.0"
+      new(literal.maximum, target)
+    end
+  }
+
+  # All occurrences of a single dependency must agree before any is edited.
+  Change = Data.define(:record, :matches) {
+    def kind
+      record["requirement_kind"]
+    end
+
+    def reason
+      return "declaration_not_found" if matches.empty?
+      return "unsupported_requirement_kind" unless SUPPORTED_KINDS.include?(kind)
+      return "unsupported_syntax" if matches.any?(&:reason)
+
+      return "requirement_mismatch" unless compatible?
+
+      "would_downgrade" if downgrade?
+    end
+
+    def downgrade?
+      requirement = matches.first.literal.requirement
+      minimum = requirement.fetch(kind == "exactVersion" ? "version" : "minimumVersion")
+      version < SpmVersionUpdates::Semver.new(minimum)
+    end
+
+    def version
+      SpmVersionUpdates::Semver.new(record.fetch("available_version"))
+    end
+
+    def compatible?
+      requirements = matches.map { |item| item.literal.requirement }
+        .uniq
+      requirements.one? && requirements.first["kind"] == kind
+    end
+
+    def edits
+      matches.map { |item| edit(item.literal) }
+    end
+
+    def edit(literal)
+      expand? ? Edit.upper_bound(literal, version) : Edit.new(literal.minimum, version.to_s)
+    end
+
+    def expand?
+      record["type"] == "above_maximum" && kind == "versionRange"
+    end
+
+    def verified?(document)
+      key = matches.first.key
+      occurrences = document.declarations.select { |item| item.key == key }
+      updated = with(matches: occurrences)
+      occurrences.size == matches.size && updated.matches_target?(document.content)
+    end
+
+    def matches_target?(content)
+      !reason && edits.all? { |edit| content[edit.range] == edit.replacement }
+    end
+  }
+
+  # In-memory plan for a single manifest. No file access during planning.
+  class Plan
+    attr_reader :document, :changes, :skipped
+
+    def initialize(document, updates)
+      @document = document
+      @changes = []
+      @skipped = []
+      collect(updates)
+    end
+
+    def collect(updates)
+      updates.map { |update| Target.wrap(update) }
+        .uniq.each { |target| plan(target) }
+    end
+
+    def result
+      content = rewritten
+      verify(content) unless changes.empty?
+      Result.new(content:, applied: changes.map(&:record), skipped:, changed: content != document.content)
+    end
+
+    private
+
+    def plan(target)
+      matches = document.declarations.select { |item| item.key == target.key }
+      change = Change.new(target.record, matches)
+      issue = change.reason || ("already_current" if change.matches_target?(document.content))
+      classify(change, issue)
+    end
+
+    def classify(change, issue)
+      record = change.record
+      issue ? skipped << record.merge("reason" => issue) : changes << change
+    end
+
+    def rewritten
+      content = document.content.dup
+      sorted_edits.reverse_each { |edit| edit.apply(content) }
+      content
+    end
+
+    def sorted_edits
+      edits = changes.flat_map(&:edits).sort_by(&:offset)
+      raise(ArgumentError, "Overlapping manifest updates") if edits.each_cons(2).any? { |left, right| left.range.end > right.range.begin }
+
+      edits
+    end
+
+    def verify(content)
+      updated = ManifestParser.document(content)
+      return if changes.all? { |change| change.verified?(updated) }
+
+      raise(ArgumentError, "Rewritten manifest failed verification")
+    end
   end
 
-  def self.update_file(manifest_path, updates)
-    original = File.read(manifest_path)
-    result = rewrite(original, updates)
-    File.write(manifest_path, result.content) if result.changed?
+  def self.rewrite(content, updates)
+    Plan.new(ManifestParser.document(content), updates).result
+  end
+
+  def self.update_file(manifest_path, updates, document: ManifestParser.read(manifest_path))
+    execute(manifest_path, Plan.new(document, updates))
+  end
+
+  def self.execute(path, plan)
+    result = plan.result
+    return result unless result.changed?
+
+    write(path, result.content) { verify_original(path, plan.document) }
     result
   end
 
-  # Normalized update input used by the private rewrite pipeline.
-  class UpdateRecord
-    def initialize(attributes)
-      @attributes = attributes.to_h.transform_keys(&:to_s)
-    end
-
-    def kind
-      value("requirement_kind")
-    end
-
-    def type
-      value("type")
-    end
-
-    def normalized_url
-      value("normalized_url")
-    end
-
-    def available_version
-      value("available_version")
-    end
-
-    def applied_entry
-      @attributes.merge("available_version" => available_version)
-    end
-
-    def skipped_entry(reason)
-      @attributes.merge("reason" => reason)
-    end
-
-    private
-
-    def value(key)
-      @attributes[key]
-    end
+  def self.verify_original(path, document)
+    raise(IOError, "Cannot update a symlinked manifest: #{path}") if File.symlink?(path)
+    raise(IOError, "Manifest changed since analysis: #{path}") if File.read(path) != document.content
   end
-  private_constant :UpdateRecord
 
-  # Collects the rewrite outcome while package declarations are scanned.
-  class RewriteChanges
-    attr_reader :edits, :applied, :skipped
-
-    def initialize
-      @edits = []
-      @applied = []
-      @skipped = []
-    end
-
-    def apply(update, edits)
-      @edits.concat(edits)
-      @applied << update.applied_entry
-    end
-
-    def skip(update, reason)
-      @skipped << update.skipped_entry(reason)
-    end
+  def self.prepare(file, path, content)
+    file.write(content)
+    file.chmod(File.stat(path).mode & 0o777)
+    file.close
   end
-  private_constant :RewriteChanges
 
-  # Success or failure from attempting to rewrite one update record.
-  RewritePlan = Struct.new(:edits, :reason, keyword_init: true) {
-    def self.success(edits)
-      new(edits:, reason: nil)
-    end
-
-    def self.failure(reason)
-      new(edits: [], reason:)
-    end
-
-    def failed?
-      reason
-    end
-  }
-  private_constant :RewritePlan
-
-  # Computes all declaration edits for one update record.
-  class EditPlanner
-    def initialize(update, spans)
-      @update = update
-      @spans = spans
-    end
-
-    def plan
-      return RewritePlan.failure("declaration_not_found") if matching_spans.empty?
-
-      plan_matching_spans
-    end
-
-    private
-
-    attr_reader :update
-
-    def matching_spans
-      @matching_spans ||= @spans.select { |span| SpanPackage.new(span).normalized_url == update.normalized_url }
-    end
-
-    def plan_matching_spans
-      attempts = matching_spans.map { |span| EditAttempt.new(update, span).plan }
-      attempts.find(&:failed?) || RewritePlan.success(attempts.flat_map(&:edits))
-    end
+  def self.write(path, content)
+    Tempfile.create(".spm-update", File.dirname(path)) { |file|
+      prepare(file, path, content)
+      yield
+      File.rename(file.path, path)
+    }
   end
-  private_constant :EditPlanner
-
-  # Package metadata parsed from one declaration span.
-  class SpanPackage
-    def initialize(span)
-      @span = span
-    end
-
-    def normalized_url
-      GitOperations.trim_repo_url(url.value)
-    end
-
-    private
-
-    def url
-      UrlLiteral.new(@span.body)
-    end
-  end
-  private_constant :SpanPackage
-
-  # Reads a Package.swift dependency URL literal from one declaration body.
-  class UrlLiteral
-    def initialize(body)
-      @body = body
-    end
-
-    def value
-      @body[/\burl\s*:\s*"([^"]+)"/, 1]
-    end
-  end
-  private_constant :UrlLiteral
-
-  # Source body checks that determine whether a declaration can be safely edited.
-  class DeclarationBody
-    def initialize(body)
-      @body = body
-    end
-
-    def unsupported_syntax?
-      @body.include?("\\(") || @body.match?(/#+"/)
-    end
-  end
-  private_constant :DeclarationBody
-
-  # Attempts the single-span edit for one update and returns a rewrite plan.
-  class EditAttempt
-    def initialize(update, span)
-      @update = update
-      @span = span
-    end
-
-    def plan
-      return RewritePlan.failure("unsupported_syntax") if unsupported_syntax?
-      return RewritePlan.failure("requirement_mismatch") unless requirement_matches? && edit
-      return RewritePlan.failure("verification_failed") unless verifier.verified?
-
-      RewritePlan.success([edit])
-    end
-
-    private
-
-    attr_reader :update, :span
-
-    def unsupported_syntax?
-      DeclarationBody.new(span.body).unsupported_syntax?
-    end
-
-    def requirement_matches?
-      requirement && requirement["kind"] == update.kind
-    end
-
-    def requirement
-      @requirement ||= ManifestParser.requirement_for(span.body)
-    end
-
-    def edit
-      @edit ||= RequirementEdit.new(update, span).to_h
-    end
-
-    def verifier
-      EditVerifier.new(update, span, edit)
-    end
-  end
-  private_constant :EditAttempt
-
-  # Builds the byte-range replacement for one supported requirement.
-  class RequirementEdit
-    def initialize(update, span)
-      @update = update
-      @span = span
-    end
-
-    def to_h
-      return unless target && offset
-
-      body_start = span.body_start
-      {
-        start: body_start + offset[0],
-        finish: body_start + offset[1],
-        replacement: target
-      }
-    end
-
-    private
-
-    attr_reader :update, :span
-
-    def target
-      @target ||= TargetVersion.new(update, span.body).value
-    end
-
-    def offset
-      @offset ||= VersionLiteralLocator.new(span.body, update).offset
-    end
-  end
-  private_constant :RequirementEdit
-
-  # Chooses the target version, including range upper-bound expansion.
-  class TargetVersion
-    def initialize(update, body)
-      @update = update
-      @body = body
-    end
-
-    def value
-      return @update.available_version unless expand_range_maximum?
-
-      maximum_for_range
-    end
-
-    private
-
-    def expand_range_maximum?
-      @update.kind == "versionRange" && @update.type == "above_maximum"
-    end
-
-    def maximum_for_range
-      available_version = @update.available_version
-      return available_version if range.closed?
-
-      version = SpmVersionUpdates::Semver.new(available_version)
-      "#{version.major + 1}.0.0"
-    rescue ArgumentError
-      nil
-    end
-
-    def range
-      @range ||= VersionRangeLiteral.new(@body)
-    end
-  end
-  private_constant :TargetVersion
-
-  # Locates the version literal that should be replaced inside a declaration.
-  class VersionLiteralLocator
-    def initialize(body, update)
-      @body = body
-      @update = update
-    end
-
-    def offset
-      case @update.kind
-      when "exactVersion" then exact_offset
-      when "upToNextMajorVersion" then major_offset
-      when "upToNextMinorVersion" then minor_offset
-      when "versionRange" then range_offset
-      end
-    end
-
-    private
-
-    def exact_offset
-      first_capture([/\bexact\s*:\s*"([^"]+)"/, /\.exact\s*\(\s*"([^"]+)"/])
-    end
-
-    def major_offset
-      first_capture([/\.upToNextMajor\s*\(\s*from\s*:\s*"([^"]+)"/, /\bfrom\s*:\s*"([^"]+)"/])
-    end
-
-    def minor_offset
-      first_capture([/\.upToNextMinor\s*\(\s*from\s*:\s*"([^"]+)"/])
-    end
-
-    def range
-      @range ||= VersionRangeLiteral.new(@body)
-    end
-
-    def range_offset
-      @update.type == "above_maximum" ? range.maximum_offset : range.minimum_offset
-    end
-
-    def first_capture(patterns)
-      patterns.each { |pattern|
-        match = @body.match(pattern)
-        return match.offset(1) if match
-      }
-      nil
-    end
-  end
-  private_constant :VersionLiteralLocator
-
-  # Parsed Swift range literal for supported version-range requirements.
-  class VersionRangeLiteral
-    def initialize(body)
-      @match = body.match(/"([^"]+)"\s*(\.\.[.<])\s*"([^"]+)"/)
-    end
-
-    def closed?
-      operator == "..."
-    end
-
-    def minimum_offset
-      return unless @match
-
-      @match.offset(1)
-    end
-
-    def maximum_offset
-      return unless @match
-
-      @match.offset(3)
-    end
-
-    private
-
-    def operator
-      @match&.[](2)
-    end
-  end
-  private_constant :VersionRangeLiteral
-
-  # Verifies a generated edit still parses to the original requirement kind.
-  class EditVerifier
-    def initialize(update, span, edit)
-      @update = update
-      @span = span
-      @edit = edit
-    end
-
-    def verified?
-      return false unless edited_requirement_kind == @update.kind
-
-      edited_value == @edit[:replacement]
-    end
-
-    private
-
-    def edited_requirement_kind
-      ManifestParser.requirement_for(edited_body)&.fetch("kind", nil)
-    end
-
-    def edited_value
-      offset = VersionLiteralLocator.new(edited_body, @update).offset
-      offset && edited_body[offset[0]...offset[1]]
-    end
-
-    def edited_body
-      @edited_body ||= EditedBody.new(@span, @edit).value
-    end
-  end
-  private_constant :EditVerifier
-
-  # Applies one edit against a declaration body for verification.
-  class EditedBody
-    def initialize(span, edit)
-      @span = span
-      @edit = edit
-    end
-
-    def value
-      @value ||= @span.body.dup.tap { |body| body[relative_range] = @edit[:replacement] }
-    end
-
-    private
-
-    def relative_range
-      relative_start...relative_finish
-    end
-
-    def relative_start
-      @edit[:start] - @span.body_start
-    end
-
-    def relative_finish
-      @edit[:finish] - @span.body_start
-    end
-  end
-  private_constant :EditedBody
-
-  # Applies collected edits from right to left to preserve byte offsets.
-  class AppliedEdit
-    def initialize(attributes)
-      @attributes = attributes
-    end
-
-    def start
-      @attributes[:start]
-    end
-
-    def apply_to(content)
-      content[start...@attributes[:finish]] = @attributes[:replacement]
-    end
-  end
-  private_constant :AppliedEdit
-
-  # Applies collected edits from right to left to preserve byte offsets.
-  class EditApplier
-    def initialize(content, edits)
-      @content = content
-      @edits = edits.map { |edit| AppliedEdit.new(edit) }
-    end
-
-    def content
-      @edits.sort_by { |edit| -edit.start }
-        .each_with_object(@content.dup) { |edit, updated|
-        edit.apply_to(updated)
-      }
-    end
-  end
-  private_constant :EditApplier
-
-  # Stateful implementation kept private so the public API remains small.
-  class Rewriter
-    def initialize(content, updates)
-      @content = content
-      @updates = Array(updates).map { |update| UpdateRecord.new(update) }
-      @spans = ManifestParser.package_call_spans(content)
-      @changes = RewriteChanges.new
-    end
-
-    def rewrite
-      @updates.each { |update| rewrite_update(update) }
-      updated_content = EditApplier.new(@content, @changes.edits).content
-      Result.new(content: updated_content, applied: @changes.applied, skipped: @changes.skipped, changed: updated_content != @content)
-    end
-
-    private
-
-    def rewrite_update(update)
-      plan = rewrite_plan(update)
-      return @changes.skip(update, plan.reason) if plan.failed?
-
-      @changes.apply(update, plan.edits)
-    end
-
-    def rewrite_plan(update)
-      return RewritePlan.failure("unsupported_requirement_kind") unless SUPPORTED_KINDS.include?(update.kind)
-
-      EditPlanner.new(update, @spans).plan
-    end
-  end
-  private_constant :Rewriter
 end

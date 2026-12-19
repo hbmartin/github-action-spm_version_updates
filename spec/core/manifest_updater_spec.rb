@@ -18,6 +18,21 @@ RSpec.describe ManifestUpdater do
   }
 
   describe ".rewrite" do
+    {
+      'from: "2.0.0"' => "upToNextMajorVersion",
+      '.upToNextMinor(from: "2.0.0")' => "upToNextMinorVersion",
+      'exact: "2.0.0"' => "exactVersion",
+      '"2.0.0"..<"3.0.0"' => "versionRange"
+    }.each do |literal, kind|
+      it "refuses to lower #{literal} even for a direct caller", :aggregate_failures do
+        content = %(.package(url: "https://github.com/a/b", #{literal}))
+        result = described_class.rewrite(content, [update.call("requirement_kind" => kind)])
+        expect(result.content).to eq(content)
+        expect(result.applied).to be_empty
+        expect(result.skipped.first.fetch("reason")).to eq("would_downgrade")
+      end
+    end
+
     it "rewrites from requirements byte-exactly outside the literal", :aggregate_failures do
       content = <<~SWIFT
         dependencies: [
@@ -130,6 +145,46 @@ RSpec.describe ManifestUpdater do
   end
 
   describe ".update_file" do
+    it "preserves permissions, comments, Unicode and line endings and is idempotent", :aggregate_failures do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "Package.swift")
+        declaration = '.package(url: "https://github.com/a/b", from: "1.0.0")'
+        original = "// 🍊 #{declaration}\r\n#{declaration}\r\n"
+        File.write(path, original)
+        File.chmod(0o640, path)
+        described_class.update_file(path, [update.call])
+        expect(File.read(path)).to eq("// 🍊 #{declaration}\r\n#{declaration.sub('1.0.0', '1.2.3')}\r\n")
+        expect(File.stat(path).mode & 0o777).to eq(0o640)
+        expect(described_class.update_file(path, [update.call]).applied).to be_empty
+      end
+    end
+
+    it "identifies an unchanged symlink and preserves the link and target", :aggregate_failures do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "Package.swift")
+        target = File.join(dir, "Shared.swift")
+        original = '.package(url: "https://github.com/a/b", from: "1.0.0")'
+        File.write(target, original)
+        File.symlink(target, path)
+        expect { described_class.update_file(path, [update.call]) }
+          .to raise_error(IOError, "Cannot update a symlinked manifest: #{path}")
+        expect(File.readlink(path)).to eq(target)
+        expect(File.read(target)).to eq(original)
+      end
+    end
+
+    it "leaves the original in place on write failure", :aggregate_failures do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "Package.swift")
+        original = '.package(url: "https://github.com/a/b", from: "1.0.0")'
+        File.write(path, original)
+        allow(File).to receive(:rename).and_raise(Errno::EACCES)
+        expect { described_class.update_file(path, [update.call]) }
+          .to raise_error(Errno::EACCES)
+        expect(File.read(path)).to eq(original)
+      end
+    end
+
     it "writes only when content changes", :aggregate_failures do
       Dir.mktmpdir do |dir|
         path = File.join(dir, "Package.swift")

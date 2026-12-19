@@ -121,6 +121,9 @@ outputs:
   applied-updates:
     description: 'Number of Package.swift requirement updates applied when apply-updates is true'
     value: ${{ steps.check.outputs.applied-updates }}
+  resolver-operations-json:
+    description: 'JSON array of adjacent lockfile refreshes with workspace-relative manifest and lockfile paths and package_identity. Empty for incomplete checks, overrides, failed edits and non-manifest modes.'
+    value: ${{ steps.check.outputs.resolver-operations-json }}
   applied-updates-json:
     description: 'JSON array of applied Package.swift update records. Empty array when apply-updates is false or nothing was applied.'
     value: ${{ steps.check.outputs.applied-updates-json }}

@@ -350,7 +350,7 @@ class Action
     end
 
     def fail_with(message)
-      puts("Error: #{message}")
+      puts("Error: #{CredentialRedactor.redact(message)}")
       exit(@exit_status)
     end
 
@@ -365,14 +365,12 @@ class Action
   def initialize(reporter_sink: GithubIntegration.new, checker_factory: SpmChecker)
     @reporter_sink = reporter_sink
     @checker_factory = checker_factory
-    @missing_resolved = []
     @timings = nil
   end
 
   def run
     @timings = Timings.new
     @timings.start("Total")
-    @missing_resolved = []
     inputs = read_inputs
     ConfigPrinter.new(inputs).print
     @reporter_sink.configure(inputs)
@@ -381,18 +379,20 @@ class Action
     checker = configure_checker(inputs)
     ApplyModeValidator.new(inputs).validate
     result = @timings.measure("Checks") { run_checks(checker, inputs) }
-    applied_updates = apply_updates_if_requested(inputs, result.updates)
+    plan = UpdatePlan.new(result, overrides: inputs[:resolved_paths])
+    applied_updates = apply_updates_if_requested(inputs, plan)
     @timings.finish("Total")
-    reporter = report(
-      report_payload(result, applied_updates),
+    payload = ReportPayload.from_check(result, plan, applied_updates:, timings: @timings)
+    failure_message = FailOnThreshold.failure_message(inputs[:fail_on], payload)
+    report(
+      payload,
       comment: inputs[:comment],
       comment_on_success: inputs[:comment_on_success]
     )
     FailureHandler.new.fail_apply_errors(applied_updates) if applied_updates&.failed?
-    failure_message = FailOnThreshold.failure_message(inputs[:fail_on], reporter)
     FailureHandler.new.fail_with(failure_message) if failure_message
 
-    puts("SPM version check completed successfully!")
+    puts(payload.complete? ? "SPM version check completed successfully!" : "Dependency check incomplete.")
   rescue SpmVersionUpdates::ConfigurationError, SpmVersionUpdates::FileNotFoundError => error
     FailureHandler.new.fail_with_error(error)
   rescue SpmVersionUpdates::ParseError => error
@@ -421,7 +421,7 @@ class Action
     checker.repository_update_rules = RepositoryUpdateRules.load_file(repo_rules_path) if repo_rules_path
     checker.allow_hosts = inputs[:allow_hosts]
     checker.version_lookup_workers = inputs[:version_lookup_workers]
-    configure_missing_resolved_handler(checker, inputs)
+    checker.missing_resolved_handler = ->(_paths) {} if inputs[:allow_missing_resolved]
     checker.version_tags_cache_dir = inputs[:cache_version_tags] ? inputs[:version_tags_cache_dir] : nil
     checker.version_tags_cache_ttl_seconds = inputs[:version_tags_cache_ttl]
     checker
@@ -457,10 +457,13 @@ class Action
     reporter.emit_annotations
 
     updates = payload.updates
-    if updates.empty?
+    count = updates.size
+    if !payload.complete?
+      puts("Dependency check incomplete. Found #{count} potential updates.")
+    elsif updates.empty?
       puts("✅ All SPM dependencies are up to date!")
     else
-      puts("⚠️  Found #{updates.size} potential updates")
+      puts("⚠️  Found #{count} potential updates")
     end
     # The comment input only controls PR commenting; tracking-issue runs
     # (open-tracking-issue on a non-PR run) still publish their report.
@@ -471,20 +474,10 @@ class Action
     reporter
   end
 
-  def report_payload(result, applied_updates)
-    ReportPayload.new(
-      updates: result.updates,
-      parse_warnings: result.parse_warnings,
-      missing_resolved: missing_resolved_records,
-      applied_updates:,
-      timings: @timings
-    )
-  end
-
   # Parse warnings force a publish even with zero updates: a silently skipped
   # declaration must not read as "all dependencies are up to date".
   def publish(payload, options)
-    if payload.updates.any? || payload.parse_warnings.any? || payload.missing_resolved.any?
+    if payload.updates.any? || !payload.complete?
       publish_updates(payload)
     elsif options.fetch(:comment_on_success, false)
       @reporter_sink.publish_success
@@ -497,25 +490,10 @@ class Action
     PublishStep.new(@timings, @reporter_sink, payload).call
   end
 
-  def configure_missing_resolved_handler(checker, inputs)
-    return unless inputs[:allow_missing_resolved]
-
-    checker.missing_resolved_handler = ->(paths) { @missing_resolved.concat(paths) }
-  end
-
-  def missing_resolved_records
-    @missing_resolved.map { |path|
-      {
-        "message" => "Package.resolved was not found; dependencies from this source may be skipped.",
-        "source" => path
-      }
-    }
-  end
-
-  def apply_updates_if_requested(inputs, updates)
+  def apply_updates_if_requested(inputs, plan)
     return unless inputs[:apply_updates]
 
-    @timings.measure("Apply updates") { UpdateApplier.new(updates).apply }
+    @timings.measure("Apply updates") { UpdateApplier.from_plan(plan).apply }
   end
 
   def move_to_workspace

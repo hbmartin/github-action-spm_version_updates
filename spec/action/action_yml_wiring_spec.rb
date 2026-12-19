@@ -37,6 +37,10 @@ RSpec.describe "action.yml wiring" do # rubocop:disable RSpec/DescribeClass
                                "INPUT_* env vars read but not declared in action.yml: #{(read - declared).join(', ')}"
   end
 
+  it "exports resolver operations from the checker" do
+    expect(action.dig("outputs", "resolver-operations-json", "value")).to include("steps.check.outputs.resolver-operations-json")
+  end
+
   it "maps every declared output to the check step" do
     action.fetch("outputs").each_value do |output|
       expect(output.fetch("value")).to include("steps.check.outputs.")

@@ -49,6 +49,14 @@ Internal collaborators (`AllowHostNormalizer`, `GitHostNormalizer`,
 `VersionTagFetcher`) are tagged `@api private` and hidden from the published
 API docs.
 
+A check that skips unreadable inputs or unresolved dependencies retains
+diagnostics. The adapters distinguish this from a clean check. `ReportPayload`
+owns severity counts for Action thresholds. `UpdatePlan` derives refreshes
+from checked dependencies and successful edits. `ManifestUpdater::Plan` uses
+the original declaration ranges, verifies the rewritten document and refuses
+a stale file before renaming a temporary file over it. A failed file suppresses
+all resolver operations while retaining other successful edit records.
+
 ## Danger plugin gem: `danger-spm_version_updates`
 
 Location: `gems/danger-spm_version_updates/`. Published to RubyGems as
