@@ -13,6 +13,29 @@ module Danger
     end
 
     describe "with Dangerfile" do
+      before do
+        @dangerfile = testing_dangerfile
+        @my_plugin = @dangerfile.spm_version_updates
+
+        # mock the PR data
+        # you can then use this, eg. github.pr_author, later in the spec
+        json = File.read("#{File.dirname(__FILE__)}/../support/fixtures/github_pr.json")
+        allow(@my_plugin.github).to receive(:pr_json).and_return(json)
+      end
+
+      it "loads the trusted example Dangerfile against a separate source checkout" do
+        stub_versions("1.2.3")
+        example = File.read(File.expand_path("../../examples/Dangerfile", __dir__))
+        fixture = File.expand_path("../../e2e/manifest", __dir__)
+        Dir.mktmpdir do |root|
+          Dir.mkdir("#{root}/trusted")
+          Dir.mkdir("#{root}/source")
+          FileUtils.cp_r(fixture, "#{root}/source/Modules")
+          Dir.chdir("#{root}/trusted") { @dangerfile.instance_eval(example, "Dangerfile") }
+        end
+        expect(@dangerfile.status_report[:warnings]).to contain_exactly(/spm-action-e2e-fixture/)
+      end
+
       def versions(*strings)
         strings.map { |string| SpmVersionUpdates::Semver.new(string) }
           .sort.reverse
@@ -37,16 +60,6 @@ module Danger
       def links(repo_path, current, available)
         "([Compare](https://github.com/#{repo_path}/compare/#{current}...#{available}) · " \
           "[Releases](https://github.com/#{repo_path}/releases))"
-      end
-
-      before do
-        @dangerfile = testing_dangerfile
-        @my_plugin = @dangerfile.spm_version_updates
-
-        # mock the PR data
-        # you can then use this, eg. github.pr_author, later in the spec
-        json = File.read("#{File.dirname(__FILE__)}/../support/fixtures/github_pr.json")
-        allow(@my_plugin.github).to receive(:pr_json).and_return(json)
       end
 
       it "Does not report pre-release versions by default" do

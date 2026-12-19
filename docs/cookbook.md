@@ -4,12 +4,15 @@ Complete workflows for common setups. The [README](../README.md) covers the
 basic pull-request check; these recipes assemble the other pieces — scheduled
 runs, fork-safe triggers, merge gating, and consuming `updates-json`.
 
+Choose the owner for each event in the [workflow index](../examples/README.md).
+
 ## Weekly report as a tracking issue
 
 On runs without a pull request context, `open-tracking-issue: true` keeps a
 single issue updated with the report and closes it automatically once
 everything is up to date — no PR required.
 
+<!-- example:tracking -->
 ```yaml
 name: Weekly SPM dependency report
 on:
@@ -23,14 +26,20 @@ permissions:
 
 jobs:
   spm-updates:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
+          cache-version-tags: false
+          comment: false
           open-tracking-issue: true
 ```
+<!-- /example:tracking -->
 
 The issue number and URL are available as the `tracking-issue-number` and
 `tracking-issue-url` outputs.
@@ -48,7 +57,9 @@ covers fork PRs.
 For private repositories, keep the options that send write tokens and
 secrets to fork workflows disabled.
 
+<!-- example:pull-request -->
 ```yaml
+name: SPM pull requests
 on:
   pull_request:
 
@@ -64,9 +75,12 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
+          cache-version-tags: false
 
   spm-version-updates-fork:
     if: github.event.pull_request.head.repo.full_name != github.repository
@@ -78,9 +92,12 @@ jobs:
       - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
+          cache-version-tags: false
+          ignore-repos: https://github.com/your-org/private-package
           allow-hosts: github.com
           comment: false
 ```
+<!-- /example:pull-request -->
 
 Set `allow-hosts` to the expected dependency hosts and list private
 dependencies in `ignore-repos` on the fork job.
@@ -172,6 +189,7 @@ on every run. The checked lockfiles would keep reporting the same updates.
 For private dependencies, follow the
 [fork cache guidance](#checking-pull-requests-from-forks).
 
+<!-- example:bump-v3 -->
 ```yaml
 name: SPM auto-bump
 on:
@@ -193,15 +211,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ github.ref }}
 
       - id: spm
         uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: Modules/Package.swift
+          cache-version-tags: false
           # apply-updates: true       # also rewrite supported requirements
           # check-when-exact: true    # include exact pins, which can cross majors
-          # cache-version-tags: false # when checking private dependencies
+          comment: false
 
       - name: Refresh Swift package lockfiles
         shell: bash
@@ -228,6 +248,7 @@ jobs:
           commit-message: Bump Swift package dependencies
           # token: ${{ secrets.SPM_BUMP_TOKEN }}  # start PR CI without manual approval
 ```
+<!-- /example:bump-v3 -->
 
 - With the default `GITHUB_TOKEN`, enable *Settings → Actions → General →
   Allow GitHub Actions to create and approve pull requests*. Matching

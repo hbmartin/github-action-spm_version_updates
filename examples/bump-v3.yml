@@ -1,0 +1,56 @@
+name: SPM auto-bump
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.ref }}
+
+      - id: spm
+        uses: hbmartin/github-action-spm_version_updates@v3
+        with:
+          package-manifest-paths: Modules/Package.swift
+          cache-version-tags: false
+          # apply-updates: true       # also rewrite supported requirements
+          # check-when-exact: true    # include exact pins, which can cross majors
+          comment: false
+
+      - name: Refresh Swift package lockfiles
+        shell: bash
+        env:
+          UPDATES_JSON: ${{ steps.spm.outputs.updates-json }}
+          APPLIED_UPDATES_JSON: ${{ steps.spm.outputs.applied-updates-json }}
+        run: |
+          set -euo pipefail
+          jq -j --argjson applied "$APPLIED_UPDATES_JSON" '
+            ([.[] | select((.type == "version" or .type == "branch") and .suggested_requirement == null)]
+              + [$applied[] | select(.type == "version" and .requirement_kind == "exactVersion")])
+            | map(select((.source // "") != "" and (.package_identity // "") != ""))
+            | unique_by([.source, .package_identity])
+            | .[] | .source, "\u0000", .package_identity, "\u0000"
+          ' <<< "$UPDATES_JSON" |
+            while IFS= read -r -d '' source && IFS= read -r -d '' identity; do
+              swift package --package-path="$(dirname -- "$source")" update -- "$identity"
+            done
+
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: spm-version-bumps
+          title: Bump Swift package dependencies
+          commit-message: Bump Swift package dependencies
+          # token: ${{ secrets.SPM_BUMP_TOKEN }}  # start PR CI without manual approval

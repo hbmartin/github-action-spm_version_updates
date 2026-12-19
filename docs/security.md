@@ -1,5 +1,7 @@
 # Security guide
 
+See the [workflow index](../examples/README.md) for trusted Danger setup and fork checks.
+
 How the action touches the network and your tokens, what pull requests from
 forks can and cannot do, and how to lock down runs on untrusted input.
 

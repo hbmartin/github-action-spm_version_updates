@@ -1,0 +1,85 @@
+# Preview, requires resolver-operations-json (planned for v3.2.0).
+name: SPM automatic updates
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: spm-version-bumps
+  cancel-in-progress: false
+jobs:
+  bump:
+    if: >-
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - id: spm
+        uses: hbmartin/github-action-spm_version_updates@v3.2.0
+        with:
+          package-manifest-paths: Modules/Package.swift
+          apply-updates: true
+          check-when-exact: true
+          comment: false
+          cache-version-tags: false
+      - id: resolve
+        name: Validate and resolve adjacent lockfiles
+        shell: python3 {0}
+        env:
+          OPERATIONS: ${{ steps.spm.outputs.resolver-operations-json }}
+        run: |
+          import json, os, re, subprocess
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+
+          root = Path.cwd().resolve()
+          operations = json.loads(os.environ["OPERATIONS"])
+          if not isinstance(operations, list):
+              raise ValueError("Expected a list of resolver operations")
+          calls = []
+          for item in operations:
+              if not isinstance(item, dict) or set(item) != {"manifest", "lockfile", "package_identity"}:
+                  raise ValueError("Unexpected operation shape")
+              identity = item["package_identity"]
+              if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", identity):
+                  raise ValueError("Invalid package identity")
+              manifest = Path(item["manifest"])
+              lock = Path(item["lockfile"])
+              if manifest != Path("Modules/Package.swift") or lock != manifest.with_name("Package.resolved"):
+                  raise ValueError("Unexpected manifest or lockfile")
+              for path in (manifest, lock):
+                  if (root / path).resolve(strict=True) != root / path or not path.is_file():
+                      raise ValueError("Expected a regular file in this checkout")
+              calls.append((manifest.parent, identity))
+          for directory, identity in dict.fromkeys(calls):
+              with TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as scratch:
+                  subprocess.run(["swift", "package", "--scratch-path", scratch, "update", "--", identity],
+                                 cwd=directory, check=True)
+
+          def files(*args):
+              return set(subprocess.check_output(["git", *args, "-z"]).decode().split("\0")) - {""}
+
+          changed = files("diff", "--name-only", "HEAD") | files("ls-files", "--others", "--exclude-standard")
+          if changed - {"Modules/Package.swift", "Modules/Package.resolved"}:
+              raise ValueError("Unexpected files changed")
+          if calls and changed:
+              if "Modules/Package.resolved" not in changed or not Path("Modules/Package.resolved").is_file():
+                  raise ValueError("Expected an updated lockfile")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  print("ready=true", file=output)
+      - uses: peter-evans/create-pull-request@v7
+        if: steps.resolve.outputs.ready == 'true'
+        with:
+          branch: spm-version-bumps
+          title: Bump Swift package dependencies
+          commit-message: Bump Swift package dependencies
+          add-paths: |
+            Modules/Package.swift
+            Modules/Package.resolved

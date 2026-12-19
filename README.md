@@ -86,6 +86,7 @@ In short:
 
 ### Xcode project mode
 
+<!-- example:xcode -->
 ```yaml
 name: Check SPM Dependencies
 on:
@@ -97,18 +98,24 @@ on:
 jobs:
   spm-updates:
     runs-on: ubuntu-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: hbmartin/github-action-spm_version_updates@v3
         with:
+          cache-version-tags: false
           xcode-project-path: 'MyApp.xcodeproj'
 ```
+<!-- /example:xcode -->
 
 ### Swift manifest mode
 
+<!-- example:basic -->
 ```yaml
 name: Swift Package Version Updates
 on:
@@ -125,16 +132,21 @@ permissions:
 
 jobs:
   spm-version-updates:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: hbmartin/github-action-spm_version_updates@v3
         with:
           package-manifest-paths: |
             Modules/Package.swift
             BuildTools/Package.swift
+          cache-version-tags: false
           report-above-maximum: true
 ```
+<!-- /example:basic -->
 
 No temporary Xcode project, no synthetic `Package.resolved`, no repo-specific parser.
 
@@ -142,129 +154,13 @@ No temporary Xcode project, no synthetic `Package.resolved`, no repo-specific pa
 
 ## Set up with a code agent
 
-Open your project in your code agent and paste this prompt. The agent will inspect your repository, ask about your preferences, and configure CI for you.
+Give your agent this prompt along with the [example index](examples/README.md).
 
-```text
-Set up Swift Package Version Updates in this repository. Use the README,
-docs/cookbook.md, and docs/security.md at
-https://github.com/hbmartin/github-action-spm_version_updates/tree/main as
-references. Check action.yml at
-https://github.com/hbmartin/github-action-spm_version_updates/tree/v3 for
-the inputs supported by the released Action.
-
-First, inspect the existing CI workflows, Dangerfiles, Gemfiles, and Ruby
-versions. Note how each Danger run is triggered and whether it has secrets
-or git credentials. Find the Xcode projects that own remote package
-references, the Package.swift files that declare remote dependencies, and
-the corresponding Package.resolved files. Xcode mode only reads
-xcshareddata/swiftpm/Package.resolved inside <Project>.xcworkspace or
-<Project>.xcodeproj/project.xcworkspace, where <Project> matches the
-project's name. Flag a lockfile stored anywhere else and offer
-package-resolved-paths mode for it. Check which files will be available in
-CI. Identify any existing installation of this checker so you can update it
-in place.
-
-Tell me what you found and which integration you recommend. Ask these
-questions before editing, using the paths and defaults you discovered.
-
-1. Which of these projects, manifests, or standalone lockfiles should CI
-   check? If a lockfile is missing, ask whether CI generates it or needs a
-   committed file. Flag any source whose required lockfile is unavailable.
-2. Which updates should we report? Ask about pre-releases, versions above
-   constraints, exact, branch, and revision pins, and repositories to ignore.
-   Explain the tool defaults and use them for anything I leave unspecified.
-3. Are any dependencies private or on a custom host? Which existing CI git
-   authentication can the check reuse? Ask for secret names only.
-4. How should results be reported? Ask whether to run on pull requests,
-   manually, or on a schedule. If scheduled, ask when it should run and in
-   which time zone. Ask whether I want fork checks, PR comments or
-   summaries, a tracking issue for non-PR runs, or a failure threshold.
-   For manifest and lockfile-only checks, also ask whether missing lockfiles
-   should produce warnings instead of failing the run.
-5. Do you want automated PRs that bump dependencies? Default to reporting
-   only. For Swift manifests, ask which manifests to include, whether to
-   refresh pins within constraints or also raise supported manifest
-   requirements, and when the workflow should run. Explain that updating
-   exact pins can cross major versions when check-when-exact and
-   apply-updates are enabled. For Xcode-only and lockfile-only setups, or
-   when package-resolved-paths overrides the adjacent lockfiles, explain
-   that the documented bump workflow refreshes only a Package.resolved next
-   to each Package.swift and proceed with reporting.
-
-Use my answers to make the changes.
-
-- Update an existing integration in place when it supports the source,
-  triggers, and reporting I requested. Otherwise, reuse an active Ruby 3.3+
-  Danger setup for warning-only pull request checks of Xcode projects or
-  Swift manifests. Use the Action for sources or behaviors Danger cannot
-  provide, including lockfile-only checks, fail-on, allow-missing-resolved,
-  summaries without comments, schedules, manual runs, and tracking issues.
-  If those needs apply to PRs, move the affected checks to the Action.
-  Decide which integration handles each source on same-repository and
-  fork pull requests separately. When Danger handles a source for a PR
-  type, skip the duplicate Action check for that source and PR type.
-- For Danger, add danger-spm_version_updates to the Gemfile Danger uses,
-  refresh its lockfile if tracked, and update the active Dangerfile. Use
-  spm_version_updates.check_for_updates(project_path) for Xcode or
-  spm_version_updates.check_manifests(manifest_paths, resolved_paths) for
-  Swift manifests. Omit resolved_paths when the lockfiles are adjacent.
-  Verify that privileged Danger runs use a trusted working directory,
-  Gemfile, lockfile, Dangerfile, and Ruby imports or plugins. Read fork
-  manifests and lockfiles from a separate checkout as data, and keep Git
-  credentials out of the fork check. Configure spm_version_updates.allow_hosts
-  in the trusted Dangerfile when checking untrusted dependencies. Use the
-  compatible Gemfile constraint from docs/security.md and update the lockfile.
-  If a compatible version is unavailable or Danger runs fork-provided Ruby,
-  use the read-only Action job for fork checks. Tell me which credentials
-  remain on trusted runs.
-- For Actions, use hbmartin/github-action-spm_version_updates@v3. Choose
-  xcode-project-path, package-manifest-paths, or package-resolved-paths
-  alone as the source mode for each invocation. In manifest mode, set
-  package-resolved-paths to override the adjacent lockfiles. Use
-  ubuntu-latest for reporting. Default to manual runs and same-repository
-  pull requests, using the coverage assigned above. Use contents: read
-  for checkout. Grant pull-requests: write for PR comments and issues: write
-  for tracking issues only to the jobs that publish them. Use
-  open-tracking-issue and fail-on only when requested. Across the whole
-  repository, let only one invocation use open-tracking-issue and only one
-  comment on a given pull request; set comment: false on the rest. Within a
-  job, manifest and lockfile-only modes can reuse Ruby setup from each other
-  or Xcode mode. Enable setup-ruby for the first Xcode invocation to
-  install its parser gems. Use a separate job when other steps need a
-  different Ruby. Set cache-version-tags: false on every Action invocation
-  that looks up private dependencies, unless its job runs on pull_request.
-  Fork PRs can target any branch and can add workflows that restore branch
-  caches. When updating existing workflows, tell me to delete every Actions
-  cache whose key starts with spm-version-updates-tags- after the change
-  merges.
-- For fork checks, use the read-only pull_request job in docs/cookbook.md
-  with persist-credentials: false, comment: false, and an allow-hosts list
-  of the dependency hosts. Use that job on its own if Danger covers all
-  same-repository PR checks. Include the same-repository Action job for any
-  checks assigned to it. Keep private dependency credentials on trusted
-  runs and list private dependencies in ignore-repos on the fork job.
-  For private repos, verify that fork workflows receive neither write
-  tokens nor secrets. If I want comments on fork PRs, follow the separate
-  trusted publisher pattern linked from docs/security.md.
-- If I opt in to bump PRs, add a separate Actions workflow even when Danger
-  handles reporting. Copy the cookbook's manual ref check and explicit
-  default-branch checkout together. Use the project's Swift toolchain and
-  follow the cookbook to refresh lockfiles for in-constraint updates and
-  branch updates from updates-json. If I request manifest rewrites, enable
-  apply-updates and include successfully rewritten exact pins from
-  applied-updates-json in the resolver step. Above-maximum and revision
-  changes need manual manifest edits. Wait for the resolver to succeed
-  before opening or updating a PR from a stable bot branch. With the
-  default GITHUB_TOKEN, check that repository policy allows automated PR
-  creation and explain how to approve the PR's CI runs. If I want CI to
-  start without approval, ask for the names of the GitHub App or personal
-  access token credentials to use in the PR creation step.
-
-Check that the selected paths are available in CI. Validate the Dangerfile
-and bundle or lint the workflow YAML with actionlint if available. Keep the
-setup edits local. Summarize the changes, what you verified, how to try the
-first run, and any permissions or repository settings I still need to enable.
-```
+> Inspect our Swift manifests, Xcode projects, committed lockfiles, Dangerfile
+> and existing workflows. Use the example index to choose a single check per
+> source and event. Show which job owns each comment and tracking issue. Keep
+> private dependencies out of fork checks. Verify the chosen inputs against
+> the pinned Action release and test the workflow before opening a PR.
 
 ## Permissions
 

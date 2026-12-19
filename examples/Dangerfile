@@ -1,0 +1,4 @@
+# frozen_string_literal: true
+
+spm_version_updates.allow_hosts = ["github.com"]
+spm_version_updates.check_manifests(["../source/Modules/Package.swift"])
