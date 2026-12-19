@@ -4,6 +4,7 @@ require_relative "repository_update_rules"
 require_relative "semver"
 require_relative "update_severity"
 require_relative "upgrade_suggestion"
+require_relative "version_constraint"
 
 module SpmVersionUpdates
   # A decision about a particular dependency. The v3 hash is a projection.
@@ -22,7 +23,7 @@ module SpmVersionUpdates
 
     def record
       url = package.display_url
-      facts.merge(UpgradeSuggestion.fields(package, available, type))
+      facts.merge(UpgradeSuggestion.fields(package, available, type.to_sym))
         .merge(package: package.name,
                source: package.source,
                repository_url: url,
@@ -67,6 +68,7 @@ module SpmVersionUpdates
     def initialize(package, options)
       @package = package
       @options = options
+      @constraint = VersionConstraint.new(package)
     end
 
     def evaluate(remote)
@@ -84,10 +86,9 @@ module SpmVersionUpdates
     end
 
     def tag_changes(tags)
-      return [] if tags.empty?
-      return [finding("revision", tags.first, "revision pin")] if package.kind == "revision"
+      return version_changes(tags) unless package.kind == "revision"
 
-      version_changes(tags)
+      tags.empty? ? [] : [finding("revision", tags.first, "revision pin")]
     end
 
     def branch_changes(head)
@@ -100,13 +101,13 @@ module SpmVersionUpdates
       kind = package.kind
       raise(ArgumentError, "Not processing dependency rule '#{kind}' for #{package.name} (#{package.display_url})") unless NOTES.key?(kind)
 
-      newer = tags.take_while { |version| version > current }
-      latest_versions(newer)
+      @constraint.validate_pin(current)
+      latest_versions(tags.take_while { |version| version > current })
     end
 
     def latest_versions(newer)
       latest = newer.first
-      candidate = newer.find { |version| within_limit?(version) }
+      candidate = newer.find { |version| @constraint.allows_update?(version) }
       above = latest if @options[:report_above_maximum] && latest != candidate
       [version_finding(candidate), above_finding(above)].compact
     end
@@ -128,27 +129,6 @@ module SpmVersionUpdates
       @current ||= Semver.new(value)
     rescue ArgumentError => error
       raise(ArgumentError, "Unable to extract semver from #{value} for #{package.name} (#{error})")
-    end
-
-    def within_limit?(version)
-      case package.kind
-      when "versionRange" then version < maximum
-      when "upToNextMajorVersion" then same_major?(version)
-      when "upToNextMinorVersion" then same_minor?(version)
-      else true
-      end
-    end
-
-    def same_minor?(version)
-      same_major?(version) && version.minor == current.minor
-    end
-
-    def same_major?(version)
-      version.major == current.major
-    end
-
-    def maximum
-      @maximum ||= Semver.new(package.requirement.fetch("maximumVersion"))
     end
   end
 end

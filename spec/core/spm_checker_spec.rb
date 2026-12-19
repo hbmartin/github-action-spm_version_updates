@@ -572,6 +572,45 @@ RSpec.describe SpmChecker do
       end
     end
 
+    [
+      ['from: "2.0.0"', "1.0.0"],
+      ['from: "1.0.0"', "2.0.0"],
+      ['exact: "2.0.0"', "1.0.0"],
+      ['.upToNextMinor(from: "1.1.0")', "1.0.0"],
+      ['.upToNextMinor(from: "1.1.0")', "1.2.0"],
+      ['"1.1.0"..<"2.0.0"', "1.0.0"],
+      ['"1.1.0"..<"2.0.0"', "2.0.0"],
+    ].each do |requirement, version|
+      it "rejects pin #{version} outside #{requirement}", :aggregate_failures do
+        stub_default_versions
+        checker.check_when_exact = checker.report_above_maximum = true
+        Dir.mktmpdir do |dir|
+          path = ManifestPackageFixture.write_version(dir, requirement:, version:)
+          result = checker.check_manifests([path])
+          expect(result.updates).to be_empty
+          expect(result.analysis.diagnostics.map(&:reason)).to eq([:invalid_requirement])
+          expect(result.analysis.diagnostics.first.message).to include(version, "a/b")
+        end
+      end
+    end
+
+    {
+      'from: "1.0.0"' => 'from: "2.0.0"',
+      '.upToNextMinor(from: "1.0.0")' => '.upToNextMinor(from: "2.0.0")',
+      '"1.0.0"..<"2.0.0"' => '"1.0.0"..<"3.0.0"'
+    }.each do |requirement, suggestion|
+      it "retains above-maximum guidance for #{requirement}" do
+        stub_default_versions
+        checker.report_above_maximum = true
+        Dir.mktmpdir do |dir|
+          path = ManifestPackageFixture.write_version(dir, requirement:)
+          expect(checker.check_manifests([path]).updates).to include(
+            a_hash_including("type" => "above_maximum", "suggested_requirement" => suggestion)
+          )
+        end
+      end
+    end
+
     it "does not match a different major version for up-to-next-minor constraints" do
       Dir.mktmpdir do |dir|
         manifest = ManifestPackageFixture.write_version(dir, requirement: '.upToNextMinor(from: "1.5.0")', version: "1.5.0")

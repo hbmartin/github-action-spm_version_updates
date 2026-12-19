@@ -78,6 +78,23 @@ RSpec.describe SpmChecker, "#check_for_updates" do
     expect(check_for_update_messages(fixture("ExactVersion"))).to eq([])
   end
 
+  [[], ["12.1.7"]].each do |tags|
+    it "isolates a missing range maximum with #{tags.size} remote tags", :aggregate_failures do
+      project = fixture("AlsoHasXcworkspace")
+      packages = XcodeParser.get_packages(project)
+      packages.fetch("github.com/kean/Nuke")["requirement"] = { "kind" => "versionRange", "minimumVersion" => "12.0.0" }
+      allow(XcodeParser).to receive(:get_packages).with(project).and_return(packages)
+      allow(GitOperations).to receive(:version_tags).and_return(versions("12.1.7"))
+      allow(GitOperations).to receive(:version_tags).with("https://github.com/kean/Nuke").and_return(versions(*tags))
+
+      result = checker.check_for_updates(project)
+
+      expect(result.analysis.diagnostics.map(&:reason)).to eq([:invalid_requirement])
+      expect(result.analysis.diagnostics.first.message).to include("maximumVersion", "kean/Nuke")
+      expect(result.updates.map { |record| record["package"] }).to eq(["Something/Else"])
+    end
+  end
+
   it "reports newer versions within a version range" do
     allow(GitOperations).to receive(:version_tags).and_return(versions("13.0.0", "12.1.7", "12.1.6"))
 
