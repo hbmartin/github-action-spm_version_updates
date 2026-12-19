@@ -21,7 +21,7 @@ require_relative "package_resolved"
 # `"revision"`) so the same comparison logic can be reused for both modes.
 module ManifestParser
   PACKAGE_CALL = ".package("
-  # Raw body and byte offsets for a direct `.package(...)` declaration.
+  # Raw body and character offsets for a direct `.package(...)` declaration.
   PackageCallSpan = Struct.new(:body, :body_start, :body_end, keyword_init: true)
 
   # Navigates a normal Swift double-quoted string literal.
@@ -155,32 +155,71 @@ module ManifestParser
   # @raise  [ManifestPathMustBeSet] if the manifest_path is blank
   # @raise  [CouldNotFindManifest] if the file does not exist
   # @return [Hash<String, Hash>] normalized URL => { "repository_url", "requirement" }
-  def self.get_packages(manifest_path, &on_skip)
-    raise(ManifestPathMustBeSet) if manifest_path.nil? || manifest_path.empty?
+  def self.get_packages(manifest_path, &)
+    read(manifest_path, &).packages
+  end
+
+  # Read the original text and retain each active occurrence for editing.
+  def self.read(manifest_path, &)
+    raise(ManifestPathMustBeSet) if manifest_path.to_s.empty?
     raise(CouldNotFindManifest, manifest_path) unless File.exist?(manifest_path)
 
-    content = strip_comments(File.read(manifest_path))
-    package_calls(content, &on_skip).each_with_object({}) { |call, packages|
-      if call.include?("\\(")
-        on_skip&.call({ reason: "unsupported_string_interpolation", snippet: call })
-        next
-      end
-      if call.match?(/#+"/)
-        on_skip&.call({ reason: "unsupported_raw_string", snippet: call })
-        next
-      end
+    document(File.read(manifest_path), &)
+  end
 
-      url = call[/\burl\s*:\s*"([^"]+)"/, 1]
-      next if url.nil? # local package (path:) or otherwise unrecognized
+  # An editable requirement retains both range bounds in the original String.
+  Literal = Data.define(:requirement, :minimum, :maximum, :operator)
 
-      requirement = requirement_for(call)
-      if requirement.nil?
-        on_skip&.call({ reason: "unrecognized_requirement", snippet: call })
-        next
-      end
+  # A remote declaration, including unsupported requirements for duplicate checks.
+  Declaration = Data.define(:url, :literal, :reason) {
+    def key
+      GitOperations.trim_repo_url(url)
+    end
 
-      packages[GitOperations.trim_repo_url(url)] = { "repository_url" => url, "requirement" => requirement }
-    }
+    def pair
+      [key, entry]
+    end
+
+    def entry
+      { "repository_url" => url, "requirement" => literal.requirement }
+    end
+  }
+
+  # Ordered occurrences plus the legacy per-repository projection.
+  Document = Data.define(:content, :declarations) {
+    def packages
+      declarations.reject(&:reason).to_h(&:pair)
+    end
+  }
+
+  # Mask comments without shifting character indices, even for non-ASCII input.
+  def self.document(content, &on_skip)
+    spans = package_spans(strip_comments(content), &on_skip)
+    declarations = spans.filter_map { |span| declaration(span, &on_skip) }
+    Document.new(content.dup.freeze, declarations.freeze)
+  end
+
+  def self.declaration(span, &)
+    parse_body(span.fetch(:body), span.fetch(:body_start), &)
+  end
+
+  def self.parse_body(body, start, &on_skip)
+    url = body[/\burl\s*:\s*"([^"]+)"/, 1]
+    literal = requirement_literal(body, start)
+    reason = skip_reason(body, url, literal)
+    report_skip(on_skip, reason, body)
+    Declaration.new(url, literal, reason) if url
+  end
+
+  def self.report_skip(callback, reason, body)
+    callback&.call({ reason:, snippet: body }) if reason
+  end
+
+  def self.skip_reason(body, url, literal)
+    return "unsupported_string_interpolation" if body.include?("\\(")
+    return "unsupported_raw_string" if body.match?(/#+"/)
+
+    "unrecognized_requirement" if !literal && !url.to_s.empty?
   end
 
   # Extract the resolved versions from a `Package.resolved` file.
@@ -199,7 +238,7 @@ module ManifestParser
     File.join(File.dirname(manifest_path), "Package.resolved")
   end
 
-  # Extract raw source spans for `.package(...)` calls. Offsets are byte indexes
+  # Extract raw source spans for `.package(...)` calls. Offsets are character indexes
   # into the original content and point to the call body, excluding outer parens.
   #
   # @param [String] content raw manifest source
@@ -264,19 +303,44 @@ module ManifestParser
   # @param  [String] call The body of a `.package(...)` call
   # @return [Hash, nil]
   def self.requirement_for(call)
-    if (range = call.match(/"([^"]+)"\s*(\.\.[.<])\s*"([^"]+)"/))
-      version_range_requirement(range[1], range[2], range[3])
-    elsif (version = call[/\.upToNextMinor\s*\(\s*from\s*:\s*"([^"]+)"/, 1])
-      { "kind" => "upToNextMinorVersion", "minimumVersion" => version }
-    elsif (version = call[/\.upToNextMajor\s*\(\s*from\s*:\s*"([^"]+)"/, 1] || call[/\bfrom\s*:\s*"([^"]+)"/, 1])
-      { "kind" => "upToNextMajorVersion", "minimumVersion" => version }
-    elsif (version = call[/\bexact\s*:\s*"([^"]+)"/, 1] || call[/\.exact\s*\(\s*"([^"]+)"/, 1])
-      { "kind" => "exactVersion", "version" => version }
-    elsif (branch = call[/\bbranch\s*:\s*"([^"]+)"/, 1] || call[/\.branch\s*\(\s*"([^"]+)"/, 1])
-      { "kind" => "branch", "branch" => branch }
-    elsif (revision = call[/\brevision\s*:\s*"([^"]+)"/, 1] || call[/\.revision\s*\(\s*"([^"]+)"/, 1])
-      { "kind" => "revision", "revision" => revision }
-    end
+    requirement_literal(call, 0)&.requirement
+  end
+
+  # The first capture always refers to the corresponding Swift literal.
+  REQUIREMENTS = [
+    [/\.upToNextMinor\s*\(\s*from\s*:\s*"([^"]+)"/, "upToNextMinorVersion", "minimumVersion"],
+    [/(?:\.upToNextMajor\s*\(\s*)?\bfrom\s*:\s*"([^"]+)"/, "upToNextMajorVersion", "minimumVersion"],
+    [/(?:\bexact\s*:|\.exact\s*\()\s*"([^"]+)"/, "exactVersion", "version"],
+    [/(?:\bbranch\s*:|\.branch\s*\()\s*"([^"]+)"/, "branch", "branch"],
+    [/(?:\brevision\s*:|\.revision\s*\()\s*"([^"]+)"/, "revision", "revision"],
+  ].freeze
+  private_constant :REQUIREMENTS
+
+  def self.requirement_literal(call, start)
+    range = call.match(/"([^"]+)"\s*(\.\.[.<])\s*"([^"]+)"/)
+    return range_literal(range, start) if range
+
+    named_literal(call, start)
+  end
+
+  def self.named_literal(call, start)
+    REQUIREMENTS.each { |pattern, kind, field|
+      match = pattern.match(call)
+      next unless match
+
+      return Literal.new({ "kind" => kind, field => match[1] }, capture_range(match, 1, start), nil, nil)
+    }
+    nil
+  end
+
+  def self.range_literal(match, start)
+    requirement = version_range_requirement(*match.captures)
+    Literal.new(requirement, capture_range(match, 1, start), capture_range(match, 3, start), match[2])
+  end
+
+  def self.capture_range(match, index, start)
+    first, last = match.offset(index)
+    (start + first)...(start + last)
   end
 
   # Build a versionRange requirement from a Swift range literal.
@@ -351,9 +415,13 @@ module ManifestParser
       elsif char == '"'
         index = copy_string_literal(content, index, output)
       elsif char == "/" && nxt == "/"
+        start = index
         index += 1 while index < length && content[index] != "\n"
+        output << (" " * (index - start))
       elsif char == "/" && nxt == "*"
+        start = index
         index = skip_block_comment(content, index)
+        output << (" " * (index - start))
       else
         output << char
         index += 1
@@ -392,7 +460,15 @@ module ManifestParser
     index
   end
 
-  private_class_method :package_calls,
+  private_class_method :parse_body,
+                       :named_literal,
+                       :report_skip,
+                       :declaration,
+                       :skip_reason,
+                       :requirement_literal,
+                       :range_literal,
+                       :capture_range,
+                       :package_calls,
                        :package_spans,
                        :scan_package_spans,
                        :package_span,
