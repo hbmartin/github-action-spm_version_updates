@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hbmartin/github-action-spm_version_updates@v3
+      - uses: hbmartin/github-action-spm_version_updates@v4
         with:
           package-manifest-paths: |
             Modules/Package.swift
@@ -95,7 +95,7 @@ The action now does all of this natively, so that adapter can be deleted.
    generated project) with `package-manifest-paths:` listing your real manifests:
 
    ```diff
-        - uses: hbmartin/github-action-spm_version_updates@v3
+        - uses: hbmartin/github-action-spm_version_updates@v4
           with:
    -        xcode-project-path: .spm-version-updates/PackageChecks.xcodeproj
    +        package-manifest-paths: |
@@ -143,9 +143,10 @@ If your resolved files live elsewhere, list them explicitly with
             BuildTools/Package.resolved
 ```
 
-Pins from every resolved file are merged into a single lookup keyed by normalized
-repository URL, so a dependency declared in one manifest will match its pin
-wherever it is recorded.
+In v4, each inferred lockfile belongs to its adjacent manifest. Explicit
+paths form a shared set. A unique or identical pin is usable. Conflicts
+produce an incomplete report and skip that dependency. The order of the
+two lists never pairs entries. See [upgrading to v4](upgrading-to-v4.md).
 
 ## Supported `.package(...)` declaration forms
 
@@ -235,7 +236,7 @@ it came from, so you know exactly where to make the change:
 | `comment` | Post or update the pull request comment. Set `false` to disable all PR commenting while keeping outputs, the step summary, and annotations. | `true` |
 | `comment-on-success` | Post an up-to-date pull request comment on clean runs. By default, clean runs delete the prior generated comment instead. | `false` |
 | `open-tracking-issue` | On runs without a pull request context, open or update one tracking issue with the update report, and close it once dependencies are up to date. Requires `issues: write`. | `false` |
-| `cache-version-tags` | Persist successful git tag lookups between runs with `actions/cache`. | `true` |
+| `cache-version-tags` | Persist successful git tag lookups between runs with `actions/cache`. | `false` |
 | `version-tags-cache-ttl` | Freshness window, in seconds, for persisted git tag lookups. Set `0` to disable persistent cache reads and writes. | `21600` |
 | `setup-ruby` | Set up Ruby and install this action's bundle. Set to `false` only for later invocations in the same job after an earlier invocation has already run setup. | `true` |
 | `github-token` | GitHub token for posting the PR comment. | `${{ github.token }}` |
@@ -285,9 +286,9 @@ plugin accessors mirror the action inputs of the same name; see the
 
 ## A note on versioning
 
-Examples above pin to `@v3`. Pinning to the major tag means you automatically
+Examples above pin to `@v4`. Pinning to the major tag means you automatically
 receive backward-compatible updates. You can also pin to an exact release (e.g.
-`@v3.1.0`) or to a commit SHA for maximum reproducibility.
+`@v4.0.0`) or to a commit SHA for maximum reproducibility.
 
 ## Still using a classic Xcode project?
 

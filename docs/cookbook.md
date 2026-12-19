@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v3
+      - uses: hbmartin/github-action-spm_version_updates@v4
         with:
           package-manifest-paths: Modules/Package.swift
           cache-version-tags: false
@@ -77,7 +77,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v3
+      - uses: hbmartin/github-action-spm_version_updates@v4
         with:
           package-manifest-paths: Modules/Package.swift
           cache-version-tags: false
@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v3
+      - uses: hbmartin/github-action-spm_version_updates@v4
         with:
           package-manifest-paths: Modules/Package.swift
           cache-version-tags: false
@@ -106,11 +106,9 @@ Fork PR workflows can restore caches saved on the default branch and on the
 PR's base branch, and a fork can target any branch. This holds even without
 a fork job, because a fork PR can add its own workflow. Set
 `cache-version-tags: false` on every invocation that looks up private
-dependencies, unless its job runs on `pull_request`. Caches saved by
-`pull_request` runs belong to that PR's merge ref, which other PRs can't
-restore.
+dependencies. This is the default starting in v4.
 
-Each run restores the newest tag cache and saves all of it again, so private
+Each cache-enabled run restores the newest tag cache and saves all of it again, so private
 tags spread into caches from jobs that check only public dependencies. After
 the workflow change merges, delete every tag cache:
 
@@ -134,7 +132,7 @@ written, so the failure is explained where reviewers look. Make the check
 required in branch protection to actually block the merge.
 
 ```yaml
-- uses: hbmartin/github-action-spm_version_updates@v3
+- uses: hbmartin/github-action-spm_version_updates@v4
   with:
     xcode-project-path: MyApp.xcodeproj
     fail-on: major   # 'minor' also fails on minor; 'patch' fails on any semantic update
@@ -147,7 +145,7 @@ required in branch protection to actually block the merge.
 
 ```yaml
 - id: spm
-  uses: hbmartin/github-action-spm_version_updates@v3
+  uses: hbmartin/github-action-spm_version_updates@v4
   with:
     package-manifest-paths: Modules/Package.swift
 
@@ -170,6 +168,106 @@ Every update object has a `message`; the structured fields are present "when
 available", so the recipe falls back to `message` for anything unusual.
 
 ## Opening an automatic bump PR
+
+For v4, use the generated workflow below. It expects the manifest under
+`Modules` with a tracked adjacent lockfile. Update its allowlist and PR paths
+when adapting it to another directory. Keep Swift build products ignored by
+Git. Use a trusted runner and default-branch source. The Action checks and
+edits the workspace. The resolver step owns Swift and passes each identity
+as a separate argument. A failed or empty refresh cannot open a PR.
+
+<!-- example:bump -->
+```yaml
+# Requires v4 with resolver-operations-json.
+name: SPM automatic updates
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: spm-version-bumps
+  cancel-in-progress: false
+jobs:
+  bump:
+    if: >-
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - id: spm
+        uses: hbmartin/github-action-spm_version_updates@v4
+        with:
+          package-manifest-paths: Modules/Package.swift
+          apply-updates: true
+          check-when-exact: true
+          comment: false
+          cache-version-tags: false
+      - id: resolve
+        name: Validate and resolve adjacent lockfiles
+        shell: python3 {0}
+        env:
+          OPERATIONS: ${{ steps.spm.outputs.resolver-operations-json }}
+        run: |
+          import json, os, re, subprocess
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+
+          root = Path.cwd().resolve()
+          operations = json.loads(os.environ["OPERATIONS"])
+          if not isinstance(operations, list):
+              raise ValueError("Expected a list of resolver operations")
+          calls = []
+          for item in operations:
+              if not isinstance(item, dict) or set(item) != {"manifest", "lockfile", "package_identity"}:
+                  raise ValueError("Unexpected operation shape")
+              identity = item["package_identity"]
+              if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", identity):
+                  raise ValueError("Invalid package identity")
+              manifest = Path(item["manifest"])
+              lock = Path(item["lockfile"])
+              if manifest != Path("Modules/Package.swift") or lock != manifest.with_name("Package.resolved"):
+                  raise ValueError("Unexpected manifest or lockfile")
+              for path in (manifest, lock):
+                  if (root / path).resolve(strict=True) != root / path or not path.is_file():
+                      raise ValueError("Expected a regular file in this checkout")
+              calls.append((manifest.parent, identity))
+          for directory, identity in dict.fromkeys(calls):
+              with TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as scratch:
+                  subprocess.run(["swift", "package", "--scratch-path", scratch, "update", "--", identity],
+                                 cwd=directory, check=True)
+
+          def files(*args):
+              return set(subprocess.check_output(["git", *args, "-z"]).decode().split("\0")) - {""}
+
+          changed = files("diff", "--name-only", "HEAD") | files("ls-files", "--others", "--exclude-standard")
+          if changed - {"Modules/Package.swift", "Modules/Package.resolved"}:
+              raise ValueError("Unexpected files changed")
+          if calls and changed:
+              if "Modules/Package.resolved" not in changed or not Path("Modules/Package.resolved").is_file():
+                  raise ValueError("Expected an updated lockfile")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  print("ready=true", file=output)
+      - uses: peter-evans/create-pull-request@v7
+        if: steps.resolve.outputs.ready == 'true'
+        with:
+          branch: spm-version-bumps
+          title: Bump Swift package dependencies
+          commit-message: Bump Swift package dependencies
+          add-paths: |
+            Modules/Package.swift
+            Modules/Package.resolved
+```
+<!-- /example:bump -->
+
+### Released v3 fallback
+
 
 Use your project's Swift toolchain. Scheduled runs use the default branch,
 and manual runs check the full branch ref. An explicit checkout ref lets
@@ -275,11 +373,11 @@ the runtime is already installed. Both invocations would otherwise manage the
 same single PR comment, so disable commenting on all but one:
 
 ```yaml
-- uses: hbmartin/github-action-spm_version_updates@v3
+- uses: hbmartin/github-action-spm_version_updates@v4
   with:
     package-manifest-paths: Modules/Package.swift
 
-- uses: hbmartin/github-action-spm_version_updates@v3
+- uses: hbmartin/github-action-spm_version_updates@v4
   with:
     package-manifest-paths: BuildTools/Package.swift
     report-above-maximum: true

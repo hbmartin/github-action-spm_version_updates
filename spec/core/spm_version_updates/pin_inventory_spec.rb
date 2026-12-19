@@ -10,12 +10,12 @@ RSpec.describe SpmVersionUpdates::PinInventory do
     SharedDependency.with_shared_dependency do |paths|
       locks = paths.map { |path| ManifestParser.default_resolved_path(path) }
       pins = locks.flat_map { |lock| described_class.read(lock) }
-      inventory = described_class.new(pins, policy: :scoped)
+      inventory = described_class.new(pins)
       key = "github.com/a/b"
       expect(locks.map { |lock| inventory.resolve(key, adjacent: lock).pin.value }).to eq(%w(1.0.0 1.2.0))
       expect(inventory.resolve(key).reason).to eq(:ambiguous_pin)
       expect(inventory.resolve(key, adjacent: "Other/Package.resolved").reason).to eq(:missing_pin)
-      expect(described_class.new(pins.first(1), policy: :scoped).resolve(key).pin.path).to eq(locks.first)
+      expect(described_class.new(pins.first(1)).resolve(key).pin.path).to eq(locks.first)
     end
   end
 end

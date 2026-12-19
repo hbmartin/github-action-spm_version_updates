@@ -1,5 +1,7 @@
 # spm_version_updates
 
+See [upgrading to v4](../../docs/upgrading-to-v4.md) for per-manifest pins and conflict handling.
+
 Core library for detecting available updates to Swift Package Manager
 dependencies. It powers both the
 [`danger-spm_version_updates`](https://rubygems.org/gems/danger-spm_version_updates)

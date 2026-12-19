@@ -112,11 +112,14 @@ RSpec.describe UpdatePlan do
     end
   end
 
-  it "disables a pooled batch with mismatched pins in either order", :aggregate_failures do
+  it "plans only the outdated manifest in either order", :aggregate_failures do
     stub_shared_tags
     SharedDependency.with_shared_dependency do |paths|
-      expect(plan_for(paths).notes).not_to be_empty
-      expect(plan_for(paths.reverse).operations(nil)).to be_empty
+      workspace = File.dirname(paths.first, 2)
+      [paths, paths.reverse].each do |order|
+        plan = described_class.new(checker.check_manifests(order), workspace:)
+        expect(plan.operations(nil)).to eq([operation.merge("manifest" => "App/Package.swift", "lockfile" => "App/Package.resolved")])
+      end
     end
   end
 end

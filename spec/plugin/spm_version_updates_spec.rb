@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "tmpdir"
+require_relative "../support/shared_dependency"
 require File.expand_path("../coverage_helper", __dir__)
 require File.expand_path("spec_helper", __dir__)
 
@@ -13,6 +14,8 @@ module Danger
     end
 
     describe "with Dangerfile" do
+      include SharedDependency
+
       before do
         @dangerfile = testing_dangerfile
         @my_plugin = @dangerfile.spm_version_updates
@@ -21,6 +24,17 @@ module Danger
         # you can then use this, eg. github.pr_author, later in the spec
         json = File.read("#{File.dirname(__FILE__)}/../support/fixtures/github_pr.json")
         allow(@my_plugin.github).to receive(:pr_json).and_return(json)
+      end
+
+      [false, true].each do |reverse|
+        it "warns for App only with reverse order set to #{reverse}", :aggregate_failures do
+          stub_shared_tags
+          SharedDependency.with_shared_dependency do |paths|
+            @my_plugin.check_manifests(reverse ? paths.reverse : paths)
+            expect(@dangerfile.status_report[:warnings]).to contain_exactly(include(paths.first, "1.2.0", "1.0.0"))
+            expect(GitOperations).to have_received(:version_tags).once
+          end
+        end
       end
 
       it "loads the trusted example Dangerfile against a separate source checkout" do

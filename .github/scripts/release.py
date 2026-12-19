@@ -19,7 +19,7 @@ V3_BRANCH = "maintenance/v3"
 # Only the original v2 release predates the major guard. Never exempt new tags.
 PRE_GUARD = {"v2.0.0": "77ecdd3798d102e93b3b5ab78130e6a740d35ed3"}
 RELEASED_EXAMPLES = {"examples/basic.yml", "examples/xcode.yml", "examples/pull-request.yml",
-                     "examples/tracking.yml", "examples/danger.yml", "examples/bump-v3.yml"}
+                     "examples/tracking.yml", "examples/danger.yml", "examples/bump-v3.yml", "examples/bump.yml"}
 STABLE = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
 
 

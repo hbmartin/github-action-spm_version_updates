@@ -7,12 +7,16 @@
 [![Gem Version](https://img.shields.io/gem/v/danger-spm_version_updates?logo=rubygems&label=danger%20plugin)](https://rubygems.org/gems/danger-spm_version_updates)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
+**Preparing for v4.** This branch describes the next major version. Use the
+[v4 migration guide](docs/upgrading-to-v4.md) before switching. Released v3
+workflows can stay on `@v3` until v4 ships.
+
 Automatically detect and report available updates for your Swift Package Manager (SPM) dependencies — runnable as a standalone **GitHub Action**, a **Danger plugin**, or a **Ruby gem** (for example, in a Fastlane lane).
 
 🚀 **Fast, lightweight, and works without Swift or Xcode installed on your CI runner** — it parses your manifests directly and checks each dependency with `git ls-remote`, so there's no macOS runner, no Swift toolchain, and no Xcode to install.
 
 ```yaml
-- uses: hbmartin/github-action-spm_version_updates@v3
+- uses: hbmartin/github-action-spm_version_updates@v4
   with:
     xcode-project-path: 'MyApp.xcodeproj'   # or: package-manifest-paths
 ```
@@ -106,7 +110,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v3
+      - uses: hbmartin/github-action-spm_version_updates@v4
         with:
           cache-version-tags: false
           xcode-project-path: 'MyApp.xcodeproj'
@@ -138,7 +142,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: hbmartin/github-action-spm_version_updates@v3
+      - uses: hbmartin/github-action-spm_version_updates@v4
         with:
           package-manifest-paths: |
             Modules/Package.swift
@@ -150,7 +154,7 @@ jobs:
 
 No temporary Xcode project, no synthetic `Package.resolved`, no repo-specific parser.
 
-📚 **More complete workflows** — scheduled reports as tracking issues, fork-safe runs, merge gating, and automatic bump PRs built on `updates-json` — are assembled in the [cookbook](docs/cookbook.md).
+📚 **More complete workflows** — scheduled reports as tracking issues, fork-safe runs, merge gating, and automatic bump PRs built on `resolver-operations-json` — are assembled in the [cookbook](docs/cookbook.md).
 
 ## Set up with a code agent
 
@@ -208,7 +212,7 @@ Use this when the `.xcodeproj` directly owns its remote package references.
 - For each manifest, the resolved file is inferred to sit next to it (e.g. `Modules/Package.swift` → `Modules/Package.resolved`). Override this with `package-resolved-paths`.
 - Every expected `Package.resolved` must exist — the action fails (rather than silently reporting incomplete results) if one is missing, naming the file so you can commit it or point `package-resolved-paths` elsewhere.
 - Set `allow-missing-resolved: true` to degrade missing resolved files into warnings and continue checking the manifests that still have pins.
-- Resolved pins from every file are merged by normalized repository URL, and each warning is annotated with the manifest it came from.
+- Each manifest uses its own adjacent pins. Explicit lockfile paths form a shared set. Conflicting matches produce an incomplete report with the candidate paths.
 - Closed Swift ranges (`"1.0.0"..."2.0.0"`) are normalized the same way SwiftPM does — to the half-open range `"1.0.0"..<"2.0.1"` — so the inclusive upper bound is preserved.
 
 Manifest parsing is done with a lightweight, dependency-free scanner. The common declaration forms are supported:
@@ -244,7 +248,7 @@ Exactly one source mode is required (see [Source modes](#source-modes)); every o
 | ----- | ----------- | ------- |
 | `xcode-project-path` | Xcode mode: path to the .xcodeproj file. Mutually exclusive with package-manifest-paths and package-resolved-paths-only mode. |  |
 | `package-manifest-paths` | Manifest mode: newline-separated Package.swift paths. Mutually exclusive with xcode-project-path. |  |
-| `package-resolved-paths` | Newline-separated Package.resolved paths. With package-manifest-paths, overrides default adjacent resolved files; alone, activates Package.resolved-only mode. |  |
+| `package-resolved-paths` | Newline-separated Package.resolved paths. With manifests, use a shared set of explicit lockfiles. Conflicting pins are skipped. Alone, check each lockfile independently. |  |
 | `check-when-exact` | Include exact version constraints when checking for updates | `false` |
 | `check-branches` | Check branch-pinned dependencies for newer commits | `true` |
 | `check-revisions` | Report the latest tagged release for revision-pinned dependencies | `false` |
@@ -261,7 +265,7 @@ Exactly one source mode is required (see [Source modes](#source-modes)); every o
 | `comment` | Post or update the pull request comment. Set false to disable all PR commenting; outputs, the step summary, and annotations are still produced, and a comment left by a prior run is kept as-is rather than deleted. Tracking issues (open-tracking-issue) are unaffected. | `true` |
 | `comment-on-success` | Post an up-to-date pull request comment on clean runs. By default, clean runs delete the prior generated comment instead. | `false` |
 | `open-tracking-issue` | On runs without a pull request context (schedule, workflow_dispatch, push), open or update a single tracking issue with the update report, and close it when everything is up to date. Requires issues: write permission. | `false` |
-| `cache-version-tags` | Cache git tag lookup results with actions/cache to make repeated runs faster | `true` |
+| `cache-version-tags` | Opt in to sharing successful tag lookups across runs with actions/cache. Keep disabled for private dependencies. | `false` |
 | `version-tags-cache-ttl` | Freshness window, in seconds, for persisted git tag lookups. Must be a non-negative integer; set 0 to disable persistent cache reads and writes. | `21600` |
 | `setup-ruby` | Set up Ruby and install this action bundle. Set false only for later invocations in the same job after an earlier invocation has already run setup. | `true` |
 | `github-token` | Token used to create or update pull request comments. Defaults to github.token. | `${{ github.token }}` |
@@ -327,6 +331,14 @@ The action always writes machine-readable outputs, appends a GitHub step summary
 | `tracking-issue-url` | HTML URL of the tracking issue created or updated. Empty otherwise. |
 <!-- outputs-table:end -->
 
+### `resolver-operations-json`
+
+Each operation identifies a workspace-relative `manifest`, its adjacent
+`lockfile` and a `package_identity`. The Action never invokes Swift. Only a
+trusted downstream job should consume these records. In-range and branch
+updates qualify without rewriting the manifest. Exact pins qualify only
+after an edit succeeds. See the [workflow examples](examples/README.md).
+
 ### `updates-json` example
 
 ```json
@@ -370,7 +382,7 @@ Use `fail-on: major` when only major semantic-version updates should fail the jo
 
 ```yaml
 - id: spm-updates
-  uses: hbmartin/github-action-spm_version_updates@v3
+  uses: hbmartin/github-action-spm_version_updates@v4
   with:
     package-manifest-paths: Modules/Package.swift
     fail-on: major
@@ -425,7 +437,7 @@ Apply mode requires `package-manifest-paths`. Xcode project files are not rewrit
 ## Advanced configuration
 
 ```yaml
-- uses: hbmartin/github-action-spm_version_updates@v3
+- uses: hbmartin/github-action-spm_version_updates@v4
   with:
     package-manifest-paths: |
       Modules/Package.swift
@@ -485,7 +497,7 @@ For `allow_hosts`, use `danger-spm_version_updates` **3.1.0 or newer**. The [sec
   - Private dependencies are supported as long as the runner is already authenticated to fetch them (SSH key or credentials in the environment); the action does not manage those credentials for you.
   - After bounded retries, an unreachable or auth-failing dependency fails the action instead of being treated as "no updates."
   - For untrusted PRs or locked-down runners, set `allow-hosts`. Matching is exact, case-insensitive, and ignores schemes, credentials, paths, and ports; an off-list dependency fails the action and writes `blocked=true` plus `error-message`.
-- **Updates are detected from semver tags.** A dependency that doesn't publish semver-style version tags won't produce version updates. Successful tag lookups are cached briefly across runs by default; branch- and revision-pinned dependencies are handled separately via `check-branches` / `check-revisions`.
+- **Updates are detected from semver tags.** A dependency that doesn't publish semver-style version tags won't produce version updates. Repeated lookups share results during a run. Cross-run tag caching requires `cache-version-tags: true`. Branch and revision pins use `check-branches` / `check-revisions`.
 - **Local packages are skipped.** `.package(path: ...)` dependencies and commented-out declarations are ignored.
 - **Apply mode requires manifest mode.** It rewrites supported `Package.swift` requirement literals only. Xcode project rewriting is deliberately unsupported to avoid project-file churn or corruption, so `apply-updates: true` without `package-manifest-paths` fails with a configuration error.
 - **Release-note enrichment uses the GitHub API.** It is on by default, capped per run, and disabled for the rest of a run after non-404 API errors. Set `enrich-release-notes: false` to skip these calls.
@@ -500,10 +512,10 @@ The [troubleshooting guide](docs/troubleshooting.md) covers the common failure m
 Pin to a major version tag so you automatically receive backward-compatible updates:
 
 ```yaml
-uses: hbmartin/github-action-spm_version_updates@v3
+uses: hbmartin/github-action-spm_version_updates@v4
 ```
 
-You can also pin to an exact release (e.g. `@v3.1.0`) or to a commit SHA for maximum reproducibility.
+You can also pin to an exact release (e.g. `@v4.0.0`) or to a commit SHA for maximum reproducibility.
 
 When upgrading from `@v1`, replace `fail-on-updates: true` with `fail-on: true`
 or `fail-on: any` to keep failing the action when updates are found. See the

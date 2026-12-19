@@ -2,10 +2,13 @@
 
 require "tmpdir"
 require_relative "../../action/lib/action"
+require_relative "../support/shared_dependency"
 
 # Covers the source-mode selection logic that decides between Xcode-project mode
 # and Swift-manifest mode based on the configured inputs.
 RSpec.describe Action do
+  include SharedDependency
+
   subject(:action) { described_class.new(reporter_sink:, checker_factory:) }
 
   let(:checker) { instance_double(SpmChecker) }
@@ -91,6 +94,37 @@ RSpec.describe Action do
       { "message" => message, "source" => source }
         .merge(detail_records[index].to_h.transform_keys(&:to_s))
         .compact
+    end
+  end
+
+  [false, true].each do |reverse|
+    it "reports only App in the Action JSON with reverse order set to #{reverse}", :aggregate_failures do
+      stub_shared_tags
+      SharedDependency.with_shared_dependency do |paths|
+        order = reverse ? paths.reverse : paths
+        output = File.join(File.dirname(paths.first), "output")
+        with_env(input_env("INPUT_PACKAGE_MANIFEST_PATHS" => order.join("\n"), "GITHUB_OUTPUT" => output, "GITHUB_STEP_SUMMARY" => nil)) { action.run }
+        expect(output_json_from(output)).to contain_exactly(include("source" => paths.first, "current_version" => "1.0.0", "severity" => "minor"))
+        expect(GitOperations).to have_received(:version_tags).once
+      end
+    end
+  end
+
+  it "publishes ambiguity as incomplete without changing either manifest", :aggregate_failures do
+    SharedDependency.with_shared_dependency do |paths|
+      files = paths.map { |path| ManifestParser.default_resolved_path(path) }
+      summary = File.join(File.dirname(paths.first), "summary")
+      originals = paths.map { |path| File.read(path) }
+      settings = { "INPUT_PACKAGE_MANIFEST_PATHS" => paths.join("\n"),
+                   "INPUT_PACKAGE_RESOLVED_PATHS" => files.join("\n"),
+                   "GITHUB_STEP_SUMMARY" => summary,
+                   "GITHUB_OUTPUT" => nil,
+                   "INPUT_APPLY_UPDATES" => "true" }
+      with_env(input_env(settings)) { action.run }
+      expect(paths.map { |path| File.read(path) }).to eq(originals)
+      expect(File.read(summary)).to include("Dependency check incomplete.", *files)
+      expect(reporter_sink).to have_received(:publish_updates).with(have_attributes(operations: [], updates: []))
+      expect(reporter_sink).not_to have_received(:clear)
     end
   end
 
@@ -189,7 +223,7 @@ RSpec.describe Action do
         allow_missing_resolved: true,
         apply_updates: true,
         enrich_release_notes: false,
-        cache_version_tags: true,
+        cache_version_tags: false,
         version_tags_cache_ttl: 21_600,
         version_tags_cache_dir: nil
       }
@@ -500,6 +534,7 @@ RSpec.describe Action do
           "INPUT_PACKAGE_MANIFEST_PATHS" => "Modules/Package.swift\nBuildTools/Package.swift",
           "INPUT_PACKAGE_RESOLVED_PATHS" => "Modules/Package.resolved\nBuildTools/Package.resolved",
           "INPUT_ALLOW_HOSTS" => "github.com",
+          "INPUT_CACHE_VERSION_TAGS" => "true",
           "SPM_VERSION_UPDATES_TAG_CACHE_DIR" => "/tmp/spm-tags"
         )
       ) do

@@ -50,7 +50,8 @@ jobs:
         uses: ./
         with:
           package-manifest-paths: e2e/manifest/Package.swift
-          cache-version-tags: 'false'
+      - name: Verify default cache policy
+        run: test -z "${SPM_VERSION_UPDATES_TAG_CACHE_DIR:-}"
       - name: Assert outputs
         env:
           UPDATES_FOUND: ${{ steps.spm.outputs.updates-found }}
@@ -132,6 +133,7 @@ jobs:
         uses: ./
         with:
           package-resolved-paths: e2e/manifest/Package.resolved
+          cache-version-tags: 'true'
           enrich-release-notes: 'false'
           comment: 'false'
       - name: Run action with the installed Ruby bundle

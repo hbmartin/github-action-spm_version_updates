@@ -7,4 +7,5 @@ action/lib/**/*.rb
 docs/architecture.md
 docs/upgrading-to-v2.md
 docs/upgrading-to-v3.md
+docs/upgrading-to-v4.md
 docs/swiftpm-manifest-mode.md

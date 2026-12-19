@@ -20,9 +20,9 @@ module SpmVersionUpdates
   # Coordinates one run. Strict errors propagate, handled gaps stay in the result.
   # @api private
   class Analysis
-    def initialize(request, policy: :pooled)
+    def initialize(request)
       @request = request
-      @reader = SourceReader.new(request, policy)
+      @reader = SourceReader.new(request)
       @skipped = []
       @checked = []
       @reported = {}

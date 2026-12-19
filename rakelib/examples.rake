@@ -4,7 +4,7 @@
 module WorkflowExcerpts
   EXCERPTS = {
     "README.md" => %w(xcode basic),
-    "docs/cookbook.md" => %w(tracking pull-request bump-v3)
+    "docs/cookbook.md" => %w(tracking pull-request bump bump-v3)
   }.freeze
   GUIDES = EXCERPTS.keys.freeze
   BLOCK = %r{<!-- example:([a-z0-9-]+) -->.*?<!-- /example:\1 -->}m

@@ -1,5 +1,7 @@
 # danger-spm_version_updates
 
+See [upgrading to v4](../../docs/upgrading-to-v4.md) for per-manifest pins and conflict handling.
+
 See the [workflow index](../../examples/README.md) for trusted Danger setup and fork checks.
 
 A [Danger](https://danger.systems/ruby/) plugin to detect if there are any

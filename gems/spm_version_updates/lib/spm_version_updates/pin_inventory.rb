@@ -32,7 +32,7 @@ module SpmVersionUpdates
   # @api private
   PinSelection = Data.define(:pin, :paths, :reason, :adjacent) {
     def adjacent?
-      adjacent && adjacent.value == pin&.value
+      adjacent == pin&.path && !adjacent.to_s.empty?
     end
   }
 
@@ -45,35 +45,27 @@ module SpmVersionUpdates
       }
     end
 
-    def self.select_pin(candidates, local, policy)
-      paths = candidates.map(&:path).uniq
-      issue = issue_for(candidates, policy)
-      PinSelection.new(issue ? nil : candidates.last, paths, issue, local)
+    def self.select_pin(candidates, adjacent)
+      paths = candidates.map(&:path).uniq.sort
+      issue = issue_for(candidates)
+      selected = candidates.first unless issue
+      PinSelection.new(selected, paths, issue, adjacent)
     end
 
-    def self.issue_for(candidates, policy)
-      return :missing_pin unless candidates.last&.value
-      return if candidates.map(&:state).uniq.one?
+    def self.issue_for(candidates)
+      return :ambiguous_pin if candidates.map(&:state).uniq.size > 1
 
-      { scoped: :ambiguous_pin }[policy]
+      :missing_pin unless candidates.first&.value
     end
 
-    def initialize(pins, policy: :pooled)
+    def initialize(pins)
       @by_key = pins.group_by(&:key)
-      @policy = policy
     end
 
     def resolve(key, adjacent: nil)
-      matches = @by_key.fetch(key, [])
-      local = matches.select { |pin| pin.path == adjacent }
-      candidates = choose(adjacent, local, matches)
-      self.class.select_pin(candidates, local.last, @policy)
-    end
-
-    private
-
-    def choose(adjacent, local, matches)
-      @policy == :scoped && !adjacent.to_s.empty? ? local : matches
+      candidates = @by_key.fetch(key, [])
+      candidates = candidates.select { |pin| pin.path == adjacent } if adjacent
+      self.class.select_pin(candidates, adjacent)
     end
   end
 end

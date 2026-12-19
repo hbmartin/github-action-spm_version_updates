@@ -142,7 +142,7 @@ def historical_major():
 
 
 def correct_example():
-    recipe = Path("examples/tracking.yml")
+    recipe = Path("examples/bump.yml")
     guide = Path("docs/cookbook.md")
     original = recipe.read_text()
     revised = "# Released example correction\n" + original
@@ -172,7 +172,7 @@ def rehearse(strategy):
     source.parent.mkdir(parents=True)
     source.write_text('VERSION = "4.0.0"\n')
     fake_build(Path.cwd(), "4.0.0")
-    for path in ("examples/tracking.yml", "docs/cookbook.md"):
+    for path in ("examples/bump.yml", "docs/cookbook.md"):
         Path(path).parent.mkdir(exist_ok=True)
         shutil.copyfile(ROOT / path, path)
     original = commit("Initial state")

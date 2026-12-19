@@ -8,7 +8,7 @@ if [[ $# -ne 1 || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][[:alnum:]]+)*$ ]]
 fi
 
 major="${version%%.*}"
-if [[ "$major" =~ ^0*[0-2]$ ]]; then
-  printf 'Release %s is below v3.0.0 for this checkout. Cut v2 releases from v2-compatible code.\n' "$version" >&2
+if [[ "$major" =~ ^0*[0-3]$ ]]; then
+  printf 'Release %s is below v4.0.0 for this checkout. Cut v3 releases from v3-compatible code.\n' "$version" >&2
   exit 1
 fi

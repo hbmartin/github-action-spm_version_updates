@@ -82,6 +82,7 @@ DOCS_LAYERS = {
       "docs/architecture.md",
       "docs/upgrading-to-v2.md",
       "docs/upgrading-to-v3.md",
+      "docs/upgrading-to-v4.md",
       "docs/repo-rules.md",
     ]
   },
@@ -93,6 +94,7 @@ DOCS_LAYERS = {
       "docs/architecture.md",
       "docs/upgrading-to-v2.md",
       "docs/upgrading-to-v3.md",
+      "docs/upgrading-to-v4.md",
       "docs/swiftpm-manifest-mode.md",
       "docs/repo-rules.md",
     ]
@@ -105,6 +107,7 @@ DOCS_LAYERS = {
       "docs/architecture.md",
       "docs/upgrading-to-v2.md",
       "docs/upgrading-to-v3.md",
+      "docs/upgrading-to-v4.md",
       "docs/swiftpm-manifest-mode.md",
       "docs/cookbook.md",
       "docs/security.md",
@@ -179,9 +182,8 @@ namespace :docs do
 
   desc "Build the per-layer documentation site into #{DOCS_SITE_DIR}/"
   task build: DOCS_LAYERS.keys.map { |layer| "docs:#{layer}" } do
-    index = File.read("docs/pages/index.html").sub("{{VERSION}}", SpmVersionUpdates::VERSION)
-    File.write("#{DOCS_SITE_DIR}/index.html", index)
     cp("docs/pages/favicon.svg", "#{DOCS_SITE_DIR}/favicon.svg")
+    SiteLinks.build(DOCS_SITE_DIR, SpmVersionUpdates::VERSION)
     touch("#{DOCS_SITE_DIR}/.nojekyll")
   end
 
