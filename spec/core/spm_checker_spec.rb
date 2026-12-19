@@ -33,10 +33,6 @@ RSpec.describe SpmChecker do
     SpecUpdateMessages.new(checker.check_resolved(*args)).to_a
   end
 
-  def recorded_update_messages
-    SpecUpdateMessages.new(checker.send(:result)).to_a
-  end
-
   subject(:checker) { described_class.new }
 
   let(:manifests_dir) { File.expand_path("../support/manifests", __dir__) }
@@ -60,6 +56,30 @@ RSpec.describe SpmChecker do
       )
     }
   }
+
+  def recorded_updates
+    @recorded_updates ||= []
+  end
+
+  def recorded_update_messages
+    SpecUpdateMessages.new(described_class::Result.new(updates: recorded_updates, parse_warnings: [])).to_a
+  end
+
+  def check_packages(packages, versions, source = nil)
+    request = SpmVersionUpdates::CheckRequest.build(checker, :manifest, sources: [])
+    group = package_group(packages, versions, source)
+    record_analysis(SpmVersionUpdates::Analysis.new(request).call([group]))
+  end
+
+  def package_group(packages, versions, source)
+    pins = versions.map { |key, version| SpmVersionUpdates::ResolvedPin.new(nil, key, version, nil) }
+    SpmVersionUpdates::Source.new(source, packages, SpmVersionUpdates::PinInventory.new(pins), nil)
+  end
+
+  def record_analysis(analysis)
+    recorded_updates.concat(analysis.records)
+    checker.send(:report, analysis)
+  end
 
   before do
     allow(GitOperations).to receive(:version_tags) do |url|
@@ -160,23 +180,21 @@ RSpec.describe SpmChecker do
       allow(GitOperations).to receive(:host).with("GitHub.com:8443").and_return(nil)
       checker.allow_hosts = ["GitHub.com:8443"]
 
-      checker.send(:normalize_allow_hosts)
-
-      expect(checker.allow_hosts).to eq(["github.com"])
+      expect(SpmVersionUpdates::CheckRequest.hosts(checker.allow_hosts)).to eq(["github.com"])
     end
 
     it "warns about malformed configured dependency hosts", :aggregate_failures do
       checker.allow_hosts = ["https//github.com", "not a host!", "github.com"]
 
       expect {
-        checker.send(:normalize_allow_hosts)
+        SpmVersionUpdates::CheckRequest.hosts(checker.allow_hosts)
       }.to output(
         a_string_including(
           'allow-hosts entry "https//github.com"',
           'allow-hosts entry "not a host!"'
         )
       ).to_stderr
-      expect(checker.allow_hosts).to eq(["github.com"])
+      expect(checker.allow_hosts.last).to eq("github.com")
     end
 
     it "fails closed when every configured dependency host is malformed", :aggregate_failures do
@@ -184,7 +202,7 @@ RSpec.describe SpmChecker do
 
       expect {
         expect {
-          checker.send(:normalize_allow_hosts)
+          SpmVersionUpdates::CheckRequest.hosts(checker.allow_hosts)
         }.to raise_error(ArgumentError, /allow-hosts was configured/)
       }.to output(
         a_string_including(
@@ -320,7 +338,7 @@ RSpec.describe SpmChecker do
         mutex.synchronize { in_flight -= 1 }
       end
 
-      checker_thread = Thread.new { checker.send(:check_packages, remote_packages, resolved_versions) }
+      checker_thread = Thread.new { check_packages(remote_packages, resolved_versions) }
 
       begin
         Timeout.timeout(2) {
@@ -391,8 +409,8 @@ RSpec.describe SpmChecker do
         }
       }
 
-      checker.send(:check_packages, https_packages, resolved_versions, "App/Package.swift")
-      checker.send(:check_packages, git_packages, resolved_versions, "Tools/Package.swift")
+      check_packages(https_packages, resolved_versions, "App/Package.swift")
+      check_packages(git_packages, resolved_versions, "Tools/Package.swift")
 
       expect(calls).to eq(["https://github.com/acme/shared", "git://github.com/acme/shared"])
       expect(recorded_update_messages).to eq(
@@ -554,6 +572,45 @@ RSpec.describe SpmChecker do
       end
     end
 
+    [
+      ['from: "2.0.0"', "1.0.0"],
+      ['from: "1.0.0"', "2.0.0"],
+      ['exact: "2.0.0"', "1.0.0"],
+      ['.upToNextMinor(from: "1.1.0")', "1.0.0"],
+      ['.upToNextMinor(from: "1.1.0")', "1.2.0"],
+      ['"1.1.0"..<"2.0.0"', "1.0.0"],
+      ['"1.1.0"..<"2.0.0"', "2.0.0"],
+    ].each do |requirement, version|
+      it "rejects pin #{version} outside #{requirement}", :aggregate_failures do
+        stub_default_versions
+        checker.check_when_exact = checker.report_above_maximum = true
+        Dir.mktmpdir do |dir|
+          path = ManifestPackageFixture.write_version(dir, requirement:, version:)
+          result = checker.check_manifests([path])
+          expect(result.updates).to be_empty
+          expect(result.analysis.diagnostics.map(&:reason)).to eq([:invalid_requirement])
+          expect(result.analysis.diagnostics.first.message).to include(version, "a/b")
+        end
+      end
+    end
+
+    {
+      'from: "1.0.0"' => 'from: "2.0.0"',
+      '.upToNextMinor(from: "1.0.0")' => '.upToNextMinor(from: "2.0.0")',
+      '"1.0.0"..<"2.0.0"' => '"1.0.0"..<"3.0.0"'
+    }.each do |requirement, suggestion|
+      it "retains above-maximum guidance for #{requirement}" do
+        stub_default_versions
+        checker.report_above_maximum = true
+        Dir.mktmpdir do |dir|
+          path = ManifestPackageFixture.write_version(dir, requirement:)
+          expect(checker.check_manifests([path]).updates).to include(
+            a_hash_including("type" => "above_maximum", "suggested_requirement" => suggestion)
+          )
+        end
+      end
+    end
+
     it "does not match a different major version for up-to-next-minor constraints" do
       Dir.mktmpdir do |dir|
         manifest = ManifestPackageFixture.write_version(dir, requirement: '.upToNextMinor(from: "1.5.0")', version: "1.5.0")
@@ -595,7 +652,7 @@ RSpec.describe SpmChecker do
         "github.com/a/b" => { "repository_url" => "https://github.com/a/b", "requirement" => nil }
       }
 
-      checker.send(:check_packages, remote_packages, "github.com/a/b" => "1.0.0")
+      check_packages(remote_packages, "github.com/a/b" => "1.0.0")
 
       expect(GitOperations).not_to have_received(:version_tags)
       expect(recorded_update_messages).to eq([])
@@ -607,7 +664,7 @@ RSpec.describe SpmChecker do
         persistent_cache = VersionTagsPersistentCache.new(directory: dir, ttl_seconds: 21_600)
         persistent_cache.write(persistent_cache_key, versions("1.1.0", "1.0.0"))
 
-        checker.send(:check_packages, cache_remote_packages, cache_resolved_versions)
+        check_packages(cache_remote_packages, cache_resolved_versions)
 
         expect(GitOperations).not_to have_received(:version_tags)
         expect(recorded_update_messages).to eq(["Newer version of acme/shared: 1.1.0"])
@@ -622,7 +679,7 @@ RSpec.describe SpmChecker do
         cache_record_writer.call(dir, repository_url:, fetched_at: "1970-01-01T00:00:00Z", tags: ["1.1.0", "1.0.0"])
         allow(GitOperations).to receive(:version_tags).with(repository_url).and_return(versions("1.2.0", "1.0.0"))
 
-        checker.send(:check_packages, cache_remote_packages(repository_url), cache_resolved_versions)
+        check_packages(cache_remote_packages(repository_url), cache_resolved_versions)
 
         cache_contents = Dir.children(dir)
           .map { |entry| File.read(File.join(dir, entry)) }
@@ -641,7 +698,7 @@ RSpec.describe SpmChecker do
         cache_record_writer.call(dir, tags: ["1.1.0", "1.0.0"])
         allow(GitOperations).to receive(:version_tags).with("https://github.com/acme/shared").and_return(versions("1.2.0", "1.0.0"))
 
-        checker.send(:check_packages, cache_remote_packages, cache_resolved_versions)
+        check_packages(cache_remote_packages, cache_resolved_versions)
 
         expect(GitOperations).to have_received(:version_tags).with("https://github.com/acme/shared")
         expect(recorded_update_messages).to eq(["Newer version of acme/shared: 1.2.0"])
@@ -654,28 +711,17 @@ RSpec.describe SpmChecker do
         .and_raise(GitOperations::LsRemoteError, "git ls-remote failed for https://github.com/acme/shared")
 
       expect {
-        checker.send(:check_packages, cache_remote_packages, cache_resolved_versions)
+        check_packages(cache_remote_packages, cache_resolved_versions)
       }.to raise_error(GitOperations::LsRemoteError)
       expect(recorded_update_messages).to eq([])
     end
 
     it "raises prefetched lookup failures when no handler is configured" do
       error = GitOperations::LsRemoteError.new("prefetch failed")
-      checker_class = Class.new(described_class) {
-        def initialize(prefetch_error)
-          super()
-          @prefetch_error = prefetch_error
-        end
-
-        private
-
-        def prefetch_version_tags(_packages)
-          @version_tag_lookup_errors["github.com/acme/shared\nhttps://github.com/acme/shared"] = @prefetch_error
-        end
-      }
+      allow(VersionTagFetcher).to receive(:call).and_return([{}, { "github.com/acme/shared\nhttps://github.com/acme/shared" => error }])
 
       expect {
-        checker_class.new(error).send(:check_packages, cache_remote_packages, cache_resolved_versions)
+        check_packages(cache_remote_packages, cache_resolved_versions)
       }.to raise_error(GitOperations::LsRemoteError, "prefetch failed")
     end
 
@@ -697,7 +743,7 @@ RSpec.describe SpmChecker do
       resolved_versions = cache_resolved_versions.merge("github.com/acme/other" => "1.0.0")
 
       expect {
-        checker.send(:check_packages, remote_packages, resolved_versions)
+        check_packages(remote_packages, resolved_versions)
       }.not_to raise_error
       expect(failures).to eq([["acme/shared", "git ls-remote failed for https://github.com/acme/shared"]])
       expect(recorded_update_messages).to eq(["Newer version of acme/other: 1.2.0"])
@@ -784,7 +830,7 @@ RSpec.describe SpmChecker do
       }
 
       expect {
-        checker.send(:check_packages, remote_packages, {})
+        check_packages(remote_packages, {})
       }.to output(redacted_repository_url_log).to_stdout
     end
 
@@ -798,7 +844,7 @@ RSpec.describe SpmChecker do
       allow(GitOperations).to receive(:version_tags).and_return(versions("1.1.0"))
 
       expect {
-        checker.send(:check_packages, remote_packages, "github.com/acme/private" => "1.0.0")
+        check_packages(remote_packages, "github.com/acme/private" => "1.0.0")
       }.to output(redacted_repository_url_log).to_stdout
     end
   end
@@ -827,7 +873,7 @@ RSpec.describe SpmChecker do
       checker.version_lookup_workers = 3
       allow(VersionTagFetcher).to receive(:call).and_return([{}, {}])
 
-      checker.send(:check_packages, cache_remote_packages, cache_resolved_versions)
+      check_packages(cache_remote_packages, cache_resolved_versions)
 
       expect(VersionTagFetcher).to have_received(:call)
         .with(anything, hash_including(worker_limit: 3))

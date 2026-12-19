@@ -35,10 +35,7 @@ module XcodeParser
   # @raise [PackageResolved::MalformedFileError] if a resolved file is invalid JSON and no block is given
   # @return [Hash<String, String>]
   def self.get_resolved_versions(xcodeproj_path)
-    resolved_paths = find_packages_resolved_file(xcodeproj_path)
-    raise(CouldNotFindResolvedFile) if resolved_paths.empty?
-
-    resolved_paths.each_with_object({}) { |resolved_path, pins|
+    resolved_paths(xcodeproj_path).each_with_object({}) { |resolved_path, pins|
       begin
         pins.merge!(PackageResolved.versions_from(resolved_path))
       rescue PackageResolved::MalformedFileError => error
@@ -47,6 +44,14 @@ module XcodeParser
         yield(resolved_path, error)
       end
     }
+  end
+
+  # Return lockfile locations without merging their pins.
+  def self.resolved_paths(xcodeproj_path)
+    paths = find_packages_resolved_file(xcodeproj_path)
+    raise(CouldNotFindResolvedFile) if paths.empty?
+
+    paths
   end
 
   # Find the Packages.resolved file

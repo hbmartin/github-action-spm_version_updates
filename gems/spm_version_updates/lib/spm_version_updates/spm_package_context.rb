@@ -13,30 +13,56 @@ SpmPackageContext = Struct.new(
   :requirement,
   :resolved_version,
   :source,
+  :selection,
   keyword_init: true
 ) {
-  def add_version_tag_lookup(lookups, cache)
-    key = cache_key
-    lookups[key] ||= [cache_key, repository_url, persistent_cache_key] unless cache.key?(key)
+  def tag_lookup
+    [cache_key, repository_url, persistent_cache_key]
+  end
+
+  def excluded?(request)
+    request.options[:ignore_repos].include?(normalized_url) || !request.enabled?(kind)
+  end
+
+  def branch?
+    kind == "branch"
+  end
+
+  def request_key
+    branch? ? [cache_key, branch] : cache_key
   end
 
   def branch
     requirement["branch"]
   end
 
-  def branch_update?(last_commit)
-    last_commit && last_commit != resolved_version
+  def display_url
+    CredentialRedactor.redact(repository_url)
   end
 
-  def branch_warning_message(last_commit)
-    "Newer commit available for #{name} (#{branch}): #{last_commit}"
+  def missing_issue
+    [selection.reason, missing_message]
   end
 
-  def branch_update_warning
-    last_commit = GitOperations.branch_last_commit(repository_url, branch)
-    return unless branch_update?(last_commit)
+  def missing_message
+    return "Conflicting pins for #{name} in #{selection.paths.join(', ')}" if selection.reason == :ambiguous_pin
 
-    [branch_warning_message(last_commit), last_commit, "branch: #{branch}"]
+    "Unable to locate the current version for #{name} (#{display_url})"
+  end
+
+  def validate_host!(allowed)
+    return if allowed.empty?
+
+    host = GitOperations.host(repository_url)
+    return if allowed.include?(host)
+
+    disallowed!(host || "unknown host", allowed)
+  end
+
+  def disallowed!(host, allowed)
+    origin = source ? " from #{source}" : ""
+    message = "Repository host #{host.inspect} for #{name}#{origin} is not allowed by allow-hosts (allowed: #{allowed.join(', ')})"
+    raise(SpmChecker::DisallowedRepositoryHost, message)
   end
 
   def source_line
