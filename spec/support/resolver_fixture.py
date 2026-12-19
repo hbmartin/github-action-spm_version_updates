@@ -26,7 +26,8 @@ def commit(root, message):
 def resolve(root, operations, success=True, **extra):
     output = root.parent / "output"
     output.write_text("")
-    env = dict(os.environ, OPERATIONS=json.dumps(operations), GITHUB_OUTPUT=str(output), **extra)
+    env = dict(os.environ, OPERATIONS=json.dumps(operations), GITHUB_OUTPUT=str(output),
+               RUNNER_TEMP=str(root.parent), **extra)
     result = subprocess.run([sys.executable, "-c", STEP], cwd=root, env=env, capture_output=True, text=True)
     assert (result.returncode == 0) == success, result.stderr
     return output.read_text().strip()
@@ -38,6 +39,8 @@ def fake(root):
     commit(root, "Initial files")
     swift = root.parent / "swift"
     swift.write_text("""#!/bin/sh
+[ "$1" = package ] && [ "$2" = --scratch-path ] && [ -d "$3" ] && [ "$(dirname "$3")" = "$RUNNER_TEMP" ] || exit 1
+shift 3
 printf '%s %s\\n' "$PWD" "$*" >> ../../calls
 case "$MODE" in
   update) echo changed >> Package.resolved ;;
@@ -59,7 +62,7 @@ esac
     calls.write_text("")
     assert resolve(root, [OP, OP, dict(OP, package_identity="second")], PATH=paths, MODE="update") == "ready=true"
     assert calls.read_text().splitlines() == [
-        f"{root}/Modules package update -- {identity}" for identity in ("fixture", "second")
+        f"{root}/Modules update -- {identity}" for identity in ("fixture", "second")
     ]
 
 
@@ -76,7 +79,8 @@ def real(root):
         requirement = 'exact: "1.0.0"' if kind == "exact" else 'branch: "main"'
         manifest.write_text(header + 'let package = Package(name: "App", dependencies: ['
                             f'.package(url: "{remote.as_uri()}", {requirement})])\n')
-        subprocess.run(["swift", "package", "resolve"], cwd=manifest.parent, check=True)
+        subprocess.run(["swift", "package", "--scratch-path", root.parent / "initial", "resolve"],
+                       cwd=manifest.parent, check=True)
         commit(root, "Pinned " + kind)
         (remote / "change").write_text(kind)
         commit(remote, kind)
@@ -99,5 +103,5 @@ with tempfile.TemporaryDirectory() as directory:
     workspace = Path(directory).resolve() / "app with spaces"
     (workspace / "Modules").mkdir(parents=True)
     git(workspace, "init", "-q")
-    (workspace / ".gitignore").write_text(".build/\n.swiftpm/\n")
+    (workspace / ".gitignore").touch()
     (real if "--swift" in sys.argv else fake)(workspace)

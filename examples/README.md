@@ -24,7 +24,8 @@ limit the job to manifests containing public dependencies only. Restrict hosts,
 omit secrets, leave checkout credentials disabled and disable persistent tag
 caching for private dependencies. Keep trusted Ruby, Gemfile, Gemfile.lock
 and Dangerfile on the base branch. Add the plugin to that Gemfile before
-enabling [danger.yml](danger.yml).
+enabling [danger.yml](danger.yml). The trusted checkout fetches full history so
+Danger has both commits locally after checkout removes its credentials.
 
 On a single runner, run Xcode first if needed. Its bundle also covers
 manifest and lockfile checks. Subsequent checks can use `setup-ruby: false`

@@ -79,6 +79,16 @@ RSpec.describe WorkflowExamples do
     expect(described_class.jobs("danger").first["if"]).to eq(internal["if"])
   end
 
+  it "fetches both Danger commits in the trusted checkout without persisting credentials" do
+    checkout = described_class.jobs("danger").first.fetch("steps").first
+    expect(checkout.fetch("with")).to include(
+      "ref" => "${{ github.event.pull_request.base.sha }}",
+      "path" => "trusted",
+      "fetch-depth" => 0,
+      "persist-credentials" => false
+    )
+  end
+
   it "limits the mutation job to scheduled or manual default-branch runs and a verified diff", :aggregate_failures do
     bump = described_class.jobs("bump").first
     expect(bump["if"]).to include("github.event_name == 'schedule'", "github.event_name == 'workflow_dispatch'", "github.event.repository.default_branch")
