@@ -27,7 +27,7 @@ class UpdatePlan
     def consistent?(documents)
       key = package.normalized_url
       matches = documents.fetch(source).declarations.select { |item| item.key == key }
-      matches.all? { |item| !item.reason && item.literal.requirement == package.requirement }
+      matches.any? && matches.all? { |item| !item.reason && item.literal.requirement == package.requirement }
     end
 
     def operation
@@ -58,19 +58,27 @@ class UpdatePlan
       "unsupported" unless type == "version"
     end
 
+    def self.from_check(result)
+      analysis = result.analysis
+      return new(result.updates) unless analysis
+
+      new(analysis.findings.map { |finding| ManifestUpdater::Target.new(finding.package.normalized_url, finding.record) })
+    end
+
     def initialize(records)
       @groups = {}
       @skipped = []
-      records.each { |record| classify(record.to_h.transform_keys(&:to_s)) }
+      records.each { |record| classify(ManifestUpdater::Target.wrap(record)) }
     end
 
     private
 
-    def classify(record)
+    def classify(target)
+      record = target.record
       reason = self.class.skip_reason(record)
       return @skipped << record.merge("reason" => reason) if reason
 
-      (@groups[record["source"]] ||= []) << record
+      (@groups[record["source"]] ||= []) << target
     end
   end
 
@@ -81,7 +89,7 @@ class UpdatePlan
     @workspace = Pathname.new(workspace)
     @documents = @analysis&.documents || {}
     @overrides = overrides
-    @edits = Edits.new(result.updates)
+    @edits = Edits.from_check(result)
   end
 
   def notes

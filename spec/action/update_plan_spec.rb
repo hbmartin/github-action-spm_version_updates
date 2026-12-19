@@ -20,6 +20,38 @@ RSpec.describe UpdatePlan do
     { "manifest" => "Package.swift", "lockfile" => "Package.resolved", "package_identity" => "b" }
   end
 
+  ['from: "2.0.0"', 'exact: "2.0.0"', '.upToNextMinor(from: "2.0.0")', '"2.0.0"..<"3.0.0"'].each do |requirement|
+    it "blocks edits and refreshes for a stale pin under #{requirement}", :aggregate_failures do
+      stub_shared_tags
+      Dir.mktmpdir do |root|
+        path = ManifestPackageFixture.write_version(root, requirement:)
+        original = File.read(path)
+        plan = plan_for(path)
+        expect(plan.operations(nil)).to be_empty
+        result = UpdateApplier.from_plan(plan).apply
+        expect(result.applied).to be_empty
+        expect(plan.operations(result)).to be_empty
+        expect(File.read(path)).to eq(original)
+      end
+    end
+  end
+
+  %w(https://github.com/a/b.git ssh://git@github.com/a/b.git).each do |url|
+    it "matches exact edits by private declaration key for #{url}", :aggregate_failures do
+      allow(GitOperations).to receive(:version_tags).with(url).and_return([SpmVersionUpdates::Semver.new("1.2.0")])
+      Dir.mktmpdir do |root|
+        path = ManifestPackageFixture.write_version(root, url:, requirement: 'exact: "1.0.0"')
+        plan = plan_for(path)
+        result = UpdateApplier.from_plan(plan).apply
+        expect(result.applied_count).to eq(1)
+        expect(result.applied.to_json).not_to include("git@")
+        expect(result.skipped).to be_empty
+        expect(File.read(path)).to eq(%(.package(url: "#{url}", exact: "1.2.0")))
+        expect(plan.operations(result)).to eq([operation])
+      end
+    end
+  end
+
   it "refreshes a range once even alongside an above-maximum finding", :aggregate_failures do
     tags = %w(2.0.0 1.2.0).map { |version| SpmVersionUpdates::Semver.new(version) }
     allow(GitOperations).to receive(:version_tags).and_return(tags)

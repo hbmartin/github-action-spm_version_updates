@@ -15,6 +15,16 @@ module ManifestUpdater
     end
   }
 
+  # Keep the private declaration key separate from the record returned to reporters.
+  Target = Data.define(:key, :record) {
+    def self.wrap(update)
+      return update if update.kind_of?(self)
+
+      record = update.to_h.transform_keys(&:to_s)
+      new(record["normalized_url"], record)
+    end
+  }
+
   # One replacement in the original, unmodified document.
   Edit = Data.define(:range, :replacement) {
     def offset
@@ -42,7 +52,19 @@ module ManifestUpdater
       return "unsupported_requirement_kind" unless SUPPORTED_KINDS.include?(kind)
       return "unsupported_syntax" if matches.any?(&:reason)
 
-      "requirement_mismatch" unless compatible?
+      return "requirement_mismatch" unless compatible?
+
+      "would_downgrade" if downgrade?
+    end
+
+    def downgrade?
+      requirement = matches.first.literal.requirement
+      minimum = requirement.fetch(kind == "exactVersion" ? "version" : "minimumVersion")
+      version < SpmVersionUpdates::Semver.new(minimum)
+    end
+
+    def version
+      SpmVersionUpdates::Semver.new(record.fetch("available_version"))
     end
 
     def compatible?
@@ -56,7 +78,6 @@ module ManifestUpdater
     end
 
     def edit(literal)
-      version = SpmVersionUpdates::Semver.new(record.fetch("available_version"))
       expand? ? Edit.upper_bound(literal, version) : Edit.new(literal.minimum, version.to_s)
     end
 
@@ -65,7 +86,8 @@ module ManifestUpdater
     end
 
     def verified?(document)
-      occurrences = document.declarations.select { |item| item.key == record["normalized_url"] }
+      key = matches.first.key
+      occurrences = document.declarations.select { |item| item.key == key }
       updated = with(matches: occurrences)
       occurrences.size == matches.size && updated.matches_target?(document.content)
     end
@@ -87,8 +109,8 @@ module ManifestUpdater
     end
 
     def collect(updates)
-      updates.map { |update| update.to_h.transform_keys(&:to_s) }
-        .uniq.each { |record| plan(record) }
+      updates.map { |update| Target.wrap(update) }
+        .uniq.each { |target| plan(target) }
     end
 
     def result
@@ -99,9 +121,9 @@ module ManifestUpdater
 
     private
 
-    def plan(record)
-      matches = document.declarations.select { |item| item.key == record["normalized_url"] }
-      change = Change.new(record, matches)
+    def plan(target)
+      matches = document.declarations.select { |item| item.key == target.key }
+      change = Change.new(target.record, matches)
       issue = change.reason || ("already_current" if change.matches_target?(document.content))
       classify(change, issue)
     end
@@ -149,7 +171,8 @@ module ManifestUpdater
   end
 
   def self.verify_original(path, document)
-    raise(IOError, "Manifest changed since analysis: #{path}") if File.symlink?(path) || File.read(path) != document.content
+    raise(IOError, "Cannot update a symlinked manifest: #{path}") if File.symlink?(path)
+    raise(IOError, "Manifest changed since analysis: #{path}") if File.read(path) != document.content
   end
 
   def self.prepare(file, path, content)

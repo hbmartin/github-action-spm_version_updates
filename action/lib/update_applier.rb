@@ -47,7 +47,7 @@ class UpdateApplier
   end
 
   def update(source, records)
-    return @updater.update_file(source, records) if @documents.empty?
+    return @updater.update_file(source, records.map(&:record)) if @documents.empty?
 
     @updater.update_file(source, records, document: @documents.fetch(source))
   end
