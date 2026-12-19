@@ -3,7 +3,7 @@
 # YARD copies Markdown links literally. Resolve guides to their generated pages
 # and keep repository-only examples pinned to the source revision.
 module SiteLinks
-  LINK = %r{href="((?:\.\./)*(?:docs/|examples/)?[\w-]+\.md|LICENSE\.txt|gems/[\w-]+)(#[^"]+)?"}
+  LINK = %r{href="((?:\.\./)*(?:(?:docs/|examples/)?[\w-]+\.md|LICENSE\.txt|gems/[\w-]+))?(#[^"]+)?"}
   LAYERS = {
     "README.md" => "action",
     "gems/spm_version_updates" => "core",
@@ -25,14 +25,33 @@ module SiteLinks
   def self.rewrite_page(path, revision)
     html = File.read(path).gsub(LINK) {
       link, anchor = Regexp.last_match.captures
-      destination = resolve(File.dirname(path), link, revision)
-      %(href="#{destination}#{anchor}")
+      destination = link ? resolve(File.dirname(path), link, revision) : ""
+      fragment = resolve_fragment(path, destination, anchor)
+      %(href="#{destination}#{fragment}")
     }
     File.write(path, html)
   end
 
+  def self.resolve_fragment(path, destination, anchor)
+    return anchor unless anchor && !destination.start_with?(REPOSITORY)
+
+    target = destination.empty? ? path : File.expand_path(destination, File.dirname(path))
+    ids = File.read(target).scan(/\b(?:id|name)="([^"]+)"/).flatten
+    fragment = anchor.delete_prefix("#")
+    return anchor if ids.include?(fragment)
+
+    matches = ids.select { |id| slug(id) == fragment }
+    raise(ArgumentError, "Expected one target for #{destination}#{anchor} from #{path}") unless matches.one?
+
+    "##{matches.first}"
+  end
+
+  def self.slug(id)
+    id.downcase.tr("_", "-").squeeze("-").delete_prefix("-").delete_suffix("-")
+  end
+
   def self.resolve(directory, link, revision)
-    source = link.delete_prefix("../../").delete_prefix("../")
+    source = link.sub(%r{\A(?:\.\./)+}, "")
     return "#{REPOSITORY}/#{revision}/#{source}" if source.start_with?("examples/") || %w(MAINTENANCE.md LICENSE.txt).include?(source)
 
     layer = LAYERS[source]

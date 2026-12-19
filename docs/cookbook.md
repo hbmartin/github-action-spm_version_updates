@@ -211,12 +211,13 @@ jobs:
           cache-version-tags: false
       - id: resolve
         name: Validate and resolve adjacent lockfiles
-        shell: python
+        shell: python3 {0}
         env:
           OPERATIONS: ${{ steps.spm.outputs.resolver-operations-json }}
         run: |
           import json, os, re, subprocess
           from pathlib import Path
+          from tempfile import TemporaryDirectory
 
           root = Path.cwd().resolve()
           operations = json.loads(os.environ["OPERATIONS"])
@@ -238,7 +239,9 @@ jobs:
                       raise ValueError("Expected a regular file in this checkout")
               calls.append((manifest.parent, identity))
           for directory, identity in dict.fromkeys(calls):
-              subprocess.run(["swift", "package", "update", "--", identity], cwd=directory, check=True)
+              with TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as scratch:
+                  subprocess.run(["swift", "package", "--scratch-path", scratch, "update", "--", identity],
+                                 cwd=directory, check=True)
 
           def files(*args):
               return set(subprocess.check_output(["git", *args, "-z"]).decode().split("\0")) - {""}

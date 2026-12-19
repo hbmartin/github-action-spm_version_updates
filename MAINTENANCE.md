@@ -194,7 +194,7 @@ This action follows semantic versioning:
 - **Patch (v3.0.1)** — Backward-compatible fixes
 
 This code line requires release version `4.0.0` or later. Cut v3 maintenance
-releases from the last compatible v3 checkout using its own release guard.
+releases from `maintenance/v3` using its own release guard.
 The gem version changes separately in a release PR. See the [v4 migration guide](docs/upgrading-to-v4.md).
 
 ### Prepare and review
